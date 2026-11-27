@@ -44,17 +44,25 @@ function maskPreservingNewlines(text, regexes) {
   return out;
 }
 
-function findLinkClose(s, start) {
+function findLinkClose(s, bracketStart) {
+  // bracketStart 必须指向 '['；depth 从 0 开始，遇到嵌套 '[' 才递增
   let depth = 0;
-  for (let i = start; i < s.length; i++) {
+  for (let i = bracketStart; i < s.length; i++) {
     if (s[i] === '[') depth++;
     else if (s[i] === ']') {
       depth--;
       if (depth === 0) {
         const labelEnd = i;
         if (s[i + 1] === '(') {
-          const close = s.indexOf(')', i + 2);
-          if (close > -1) return { labelEnd, end: close + 1 };
+          // 支持 URL 内的成对括号，例如 (disambiguation)
+          let p = 0;
+          for (let j = i + 2; j < s.length; j++) {
+            if (s[j] === '(') p++;
+            else if (s[j] === ')') {
+              if (p === 0) return { labelEnd, end: j + 1 };
+              p--;
+            }
+          }
         }
         return { labelEnd, end: i + 1 };
       }
@@ -63,7 +71,6 @@ function findLinkClose(s, start) {
   return null;
 }
 
-// 清除行内 Markdown 标记，同时为每个可见字符保留其在原文中的绝对偏移
 function cleanInline(s) {
   const chars = [];
   const map = [];
@@ -76,25 +83,105 @@ function cleanInline(s) {
   let i = 0;
   while (i < s.length) {
     const c = s[i];
+
+    // 转义符：丢弃反斜杠，保留字面字符（\[ -> [，\* -> *）
+    // 特例：转义的引用标号 \[1\] / \[^x\] / \[@key\] 整块移除，避免还原成可见标号
+    if (c === '\\' && i + 1 < s.length && /[\\`*_~\[\]()#+\-.!>|]/.test(s[i + 1])) {
+      if (s[i + 1] === '[') {
+        const be = s.indexOf(']', i + 2);
+        if (be > -1) {
+          const inner = s.slice(i + 2, be).replace(/\\$/, '');
+          if (/^\d+$/.test(inner) || /^\^[^\]]+$/.test(inner) || /^@[^\]]+$/.test(inner) ||
+              /^[A-Z][A-Za-z]+\s?\d{4}[a-z]?$/.test(inner) || /^[ xX]$/.test(inner)) {
+            i = be + 1;
+            continue;
+          }
+        }
+      }
+      push(s[i + 1], i + 1);
+      i += 2;
+      continue;
+    }
+
+    // 图片 ![alt](url) —— 整体移除，URL 不进句段
     if (c === '!' && s[i + 1] === '[') {
-      const e = findLinkClose(s, i + 2);
+      const e = findLinkClose(s, i + 1);
       if (e) { i = e.end; continue; }
     }
     if (c === '[') {
-      const e = findLinkClose(s, i + 1);
-      if (e) { push(s.slice(i + 1, e.labelEnd), i + 1); i = e.end; continue; }
+      // Wikilink [[target]] / [[target|alias]] —— 保留显示文本
+      if (s[i + 1] === '[') {
+        const close = s.indexOf(']]', i + 2);
+        if (close > -1) {
+          const inner = s.slice(i + 2, close);
+          const bar = inner.indexOf('|');
+          const label = bar >= 0 ? inner.slice(bar + 1) : inner;
+          push(label, i + 2 + (bar >= 0 ? bar + 1 : 0));
+          i = close + 2;
+          continue;
+        }
+      }
+      // 脚注 [^x]、引用标号 [@key] / [1] / [Smith2020]、任务标记 [x] —— 整块移除
+      const be = s.indexOf(']', i + 1);
+      if (be > -1) {
+        const inner = s.slice(i + 1, be);
+        if (/^\^[^\]]+$/.test(inner) || /^@[^\]]+$/.test(inner) ||
+            /^\d+$/.test(inner) || /^[A-Z][A-Za-z]+\s?\d{4}[a-z]?$/.test(inner) ||
+            /^[ xX]$/.test(inner)) {
+          i = be + 1;
+          continue;
+        }
+      }
+      // 常规链接 [label](url) —— 保留 label（递归清理嵌套图片/链接），移除 URL
+      const e = findLinkClose(s, i);
+      if (e) {
+        const labelStart = i + 1;
+        const inner = cleanInline(s.slice(labelStart, e.labelEnd));
+        for (let k = 0; k < inner.text.length; k++) {
+          chars.push(inner.text[k]);
+          map.push(labelStart + inner.map[k]);
+        }
+        i = e.end;
+        continue;
+      }
     }
+    // 行内公式 $...$
     if (c === '$' && s[i + 1] && s[i + 1] !== '$') {
       const j = s.indexOf('$', i + 1);
       if (j > i + 1) { push(s.slice(i + 1, j), i + 1); i = j + 1; continue; }
     }
+    // 成对强调符 == ** __ ~~
     if ((c === '=' && s[i + 1] === '=') ||
         (c === '*' && s[i + 1] === '*') ||
         (c === '_' && s[i + 1] === '_') ||
         (c === '~' && s[i + 1] === '~')) { i += 2; continue; }
+    // 单字符格式符（含行内代码反引号、上标 ^）
     if (c === '`' || c === '*' || c === '_' || c === '~' || c === '^') { i++; continue; }
+    // HTML 标签
     if (c === '<') {
       const m = /^<[^>]+>/.exec(s.slice(i));
+      if (m) { i += m[0].length; continue; }
+    }
+    // HTML 实体
+    if (c === '&') {
+      const m = /^&(?:amp|lt|gt|quot|apos|nbsp|#\d+|#x[0-9a-fA-F]+);/.exec(s.slice(i));
+      if (m) {
+        const ent = m[0];
+        let rep = ' ';
+        if (ent === '&amp;') rep = '&';
+        else if (ent === '&lt;') rep = '<';
+        else if (ent === '&gt;') rep = '>';
+        else if (ent === '&quot;') rep = '"';
+        else if (ent === '&apos;') rep = "'";
+        else if (/^&#\d+;$/.test(ent)) rep = String.fromCharCode(parseInt(ent.slice(2, -1), 10));
+        push(rep, i);
+        i += ent.length;
+        continue;
+      }
+    }
+    // Obsidian 标签 #tag（仅词首）
+    if (c === '#' && i + 1 < s.length && /[A-Za-z]/.test(s[i + 1]) && (i === 0 || /\s/.test(s[i - 1]))) {
+      const m = /^#[A-Za-z][\w/-]*/.exec(s.slice(i));
       if (m) { i += m[0].length; continue; }
     }
     push(c, i);
@@ -103,7 +190,6 @@ function cleanInline(s) {
   return { text: chars.join(''), map };
 }
 
-// 在一段连续文本上分句；返回带绝对偏移的句子
 function splitBlock(text, map) {
   const work = text.split('');
   const masked = new Array(text.length).fill(false);
@@ -195,7 +281,8 @@ function parseSentences(raw, minLength) {
       (t.includes(' · ') && /\b(19|20)\d{2}\b/.test(t)) ||
       /^!\[[^\]]*\]\([^)]*\)\s*$/.test(t) ||
       (/^\*[^*]+\*\s*$/.test(t) && t.length < 240) ||
-      /^\[\^[^\]]+\]:/.test(t);
+      /^\[\^[^\]]+\]:/.test(t) ||
+      (/^\\!?\[/.test(t) && (t.match(/\]\(https?:\/\//g) || []).length >= 2);
     if (skip) { flush(); continue; }
 
     const trimmedLeft = line.replace(/^\s+/, '');
@@ -243,6 +330,198 @@ function computeLineStarts(raw) {
   }
   return starts;
 }
+
+// ---------- v3 原解析器：仅用于已有进度的索引迁移 ----------
+function findLinkCloseLegacy(s, start) {
+  let depth = 0;
+  for (let i = start; i < s.length; i++) {
+    if (s[i] === '[') depth++;
+    else if (s[i] === ']') {
+      depth--;
+      if (depth === 0) {
+        const labelEnd = i;
+        if (s[i + 1] === '(') {
+          const close = s.indexOf(')', i + 2);
+          if (close > -1) return { labelEnd, end: close + 1 };
+        }
+        return { labelEnd, end: i + 1 };
+      }
+    }
+  }
+  return null;
+}
+
+// 清除行内 Markdown 标记，同时为每个可见字符保留其在原文中的绝对偏移
+function cleanInlineLegacy(s) {
+  const chars = [];
+  const map = [];
+  const push = (str, from) => {
+    for (let k = 0; k < str.length; k++) {
+      chars.push(str[k]);
+      map.push(from + k);
+    }
+  };
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '!' && s[i + 1] === '[') {
+      const e = findLinkCloseLegacy(s, i + 2);
+      if (e) { i = e.end; continue; }
+    }
+    if (c === '[') {
+      const e = findLinkCloseLegacy(s, i + 1);
+      if (e) { push(s.slice(i + 1, e.labelEnd), i + 1); i = e.end; continue; }
+    }
+    if (c === '$' && s[i + 1] && s[i + 1] !== '$') {
+      const j = s.indexOf('$', i + 1);
+      if (j > i + 1) { push(s.slice(i + 1, j), i + 1); i = j + 1; continue; }
+    }
+    if ((c === '=' && s[i + 1] === '=') ||
+        (c === '*' && s[i + 1] === '*') ||
+        (c === '_' && s[i + 1] === '_') ||
+        (c === '~' && s[i + 1] === '~')) { i += 2; continue; }
+    if (c === '`' || c === '*' || c === '_' || c === '~' || c === '^') { i++; continue; }
+    if (c === '<') {
+      const m = /^<[^>]+>/.exec(s.slice(i));
+      if (m) { i += m[0].length; continue; }
+    }
+    push(c, i);
+    i++;
+  }
+  return { text: chars.join(''), map };
+}
+
+// 在一段连续文本上分句；返回带绝对偏移的句子
+function splitBlockLegacy(text, map) {
+  const work = text.split('');
+  const masked = new Array(text.length).fill(false);
+  const markDot = (idx) => { if (idx >= 0 && idx < masked.length) masked[idx] = true; };
+  let m;
+
+  // 省略号：除最后一个点外全部替换为占位符，避免误切
+  const ellipsis = /\.\.\.+/g;
+  while ((m = ellipsis.exec(text))) {
+    for (let k = m.index; k < m.index + m[0].length - 1; k++) work[k] = '\u0002';
+  }
+  // 常见缩写、小数、单字母首字母后的句点不参与切分
+  const abbr = /\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|Hon|Rev|e\.g|i\.e|etc|et al|viz|vs|cf|s\.t|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Fig|Eq|No|p|pp|vol|sec|ch|U\.S|U\.K|N\.Y|a\.m|p\.m)\./gi;
+  while ((m = abbr.exec(text))) markDot(m.index + m[0].length - 1);
+  const decimal = /\d\.\d/g;
+  while ((m = decimal.exec(text))) markDot(m.index + 1);
+  const initial = /(?:^|\s)([A-Za-z])\./g;
+  while ((m = initial.exec(text))) markDot(m.index + m[0].length - 1);
+
+  const w = work.join('');
+  const bounds = [];
+  let start = 0;
+  const commit = (end) => {
+    if (end > start) bounds.push([start, end]);
+    start = end;
+  };
+  for (let i = 0; i < w.length; i++) {
+    if (masked[i] || !/[.!?。！？]/.test(w[i])) continue;
+    let j = i + 1;
+    while (j < w.length && /["'”’)\]】》]/.test(w[j])) j++;
+    if (j >= w.length) continue;
+    if (/\s/.test(w[j])) {
+      let k = j;
+      while (k < w.length && /\s/.test(w[k])) k++;
+      if (k < w.length && /[A-Z\u4e00-\u9fff“"']/.test(w[k])) commit(i + 1);
+    } else if (/[。！？]/.test(w[i]) && /[\u4e00-\u9fff“"']/.test(w[j])) {
+      commit(i + 1);
+    }
+  }
+  if (start < w.length) commit(w.length);
+
+  return bounds.map(([s, e]) => {
+    let a = s, b = e;
+    while (a < b && /\s/.test(w[a])) a++;
+    while (b > a && /\s/.test(w[b - 1])) b--;
+    if (b <= a || map[a] === undefined || map[b - 1] === undefined) return null;
+    return {
+      text: w.slice(a, b).replace(/\u0002/g, '.'),
+      start: map[a],
+      end: map[b - 1] + 1,
+    };
+  }).filter(Boolean);
+}
+
+function parseSentencesLegacy(raw, minLength) {
+  const src = raw.replace(/\r\n/g, '\n');
+  const masked = maskPreservingNewlines(src, [
+    /^---\n[\s\S]*?\n---\n/,
+    /```[\s\S]*?```/g,
+    /~~~[\s\S]*?~~~/g,
+    /<!--[\s\S]*?-->/g,
+    /%%[\s\S]*?%%/g,
+    /\$\$[\s\S]*?\$\$/g,
+  ]);
+  const lines = masked.split('\n');
+  const lineStarts = [];
+  let acc = 0;
+  for (const line of lines) { lineStarts.push(acc); acc += line.length + 1; }
+
+  const rawSentences = [];
+  let blockChars = [];
+  let blockMap = [];
+  const flush = () => {
+    if (blockChars.length) {
+      rawSentences.push(...splitBlockLegacy(blockChars.join(''), blockMap));
+      blockChars = [];
+      blockMap = [];
+    }
+  };
+
+  for (let ln = 0; ln < lines.length; ln++) {
+    const line = lines[ln];
+    const t = line.trim();
+    const skip = !t ||
+      /^#{1,6}\s/.test(t) ||
+      /^[-*]{3,}$/.test(t) ||
+      /^\|/.test(t) ||
+      /^https?:\/\//.test(t) ||
+      (t.includes(' · ') && /\b(19|20)\d{2}\b/.test(t)) ||
+      /^!\[[^\]]*\]\([^)]*\)\s*$/.test(t) ||
+      (/^\*[^*]+\*\s*$/.test(t) && t.length < 240) ||
+      /^\[\^[^\]]+\]:/.test(t);
+    if (skip) { flush(); continue; }
+
+    const trimmedLeft = line.replace(/^\s+/, '');
+    const leadingWs = line.length - trimmedLeft.length;
+    let rest = trimmedLeft;
+    let prefix = 0;
+    for (;;) {
+      const q = /^>\s?/.exec(rest);
+      if (!q) break;
+      prefix += q[0].length;
+      rest = rest.slice(q[0].length);
+    }
+    const lm = /^(?:[-*+]\s+|\d+[.)]\s+)/.exec(rest);
+    if (lm) { prefix += lm[0].length; rest = rest.slice(lm[0].length); }
+
+    const clean = cleanInlineLegacy(rest);
+    if (!clean.text.trim()) { flush(); continue; }
+    if (blockChars.length) {
+      blockChars.push(' ');
+      blockMap.push(lineStarts[ln] - 1);
+    }
+    for (let k = 0; k < clean.text.length; k++) {
+      blockChars.push(clean.text[k]);
+      blockMap.push(lineStarts[ln] + leadingWs + prefix + clean.map[k]);
+    }
+  }
+  flush();
+
+  const out = [];
+  for (const s of rawSentences) {
+    const text = s.text.trim();
+    const letters = (text.replace(/[^\p{L}\p{N}]/gu, '') || '').length;
+    if (letters < minLength || !/[A-Za-z\u4e00-\u9fff]/.test(text)) continue;
+    out.push({ index: out.length, text, start: s.start, end: s.end });
+  }
+  return out;
+}
+
 
 function sha(s) {
   return crypto.createHash('sha256').update(s).digest('hex').slice(0, 24);
@@ -426,9 +705,33 @@ class SentenceDictationPlugin extends Plugin {
     this.lineStarts = computeLineStarts(raw);
     this.sentences = parseSentences(raw, this.settings.minSentenceLength);
     const rec = this.data.progress[target.path];
-    const idx = rec && Number.isInteger(rec.index)
-      ? Math.min(Math.max(rec.index, 0), Math.max(this.sentences.length - 1, 0))
-      : 0;
+    let idx = rec && Number.isInteger(rec.index) ? rec.index : 0;
+    // v4 进度迁移：旧记录只有句索引，清洗规则变化后用文本/偏移锚点重新定位
+    if (rec && Number.isInteger(rec.index) && !rec.anchor) {
+      const oldSentences = parseSentencesLegacy(raw, this.settings.minSentenceLength);
+      const oldSentence = oldSentences[rec.index];
+      if (oldSentence) {
+        let migrated = this.sentences.findIndex(s => s.text === oldSentence.text);
+        if (migrated < 0) {
+          migrated = this.sentences.findIndex(s => s.start >= oldSentence.start);
+          if (migrated < 0) migrated = Math.max(this.sentences.length - 1, 0);
+        }
+        if (migrated !== rec.index) {
+          rec.migratedFrom = rec.index;
+          rec.index = migrated;
+        }
+        rec.anchor = sha(oldSentence.text);
+        idx = migrated;
+        await this.saveDataAll();
+      }
+    } else if (rec && rec.anchor) {
+      const anchorIdx = this.sentences.findIndex(s => sha(s.text) === rec.anchor);
+      if (anchorIdx >= 0) {
+        idx = anchorIdx;
+        if (rec.index !== anchorIdx) { rec.index = anchorIdx; await this.saveDataAll(); }
+      }
+    }
+    idx = Math.min(Math.max(idx, 0), Math.max(this.sentences.length - 1, 0));
     this.setCurrent(idx, { silent: true });
     this.view?.render();
     this.ensureTranslation(this.currentIndex);
@@ -465,6 +768,7 @@ class SentenceDictationPlugin extends Plugin {
     if (!this.currentFile) return;
     this.data.progress[this.currentFile.path] = {
       index: this.currentIndex,
+      anchor: sha((this.sentences[this.currentIndex] || {}).text || ''),
       at: Date.now(),
     };
     await this.saveDataAll();
