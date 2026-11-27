@@ -14,7 +14,7 @@ const VIEW_TYPE = 'sentence-dictation-view';
 
 const DEFAULT_SETTINGS = {
   enabled: false,
-  pythonPath: 'C:\\Users\\User\\.workbuddy\\binaries\\python\\envs\\default\\Scripts\\python.exe',
+  pythonPath: 'python',
   voiceEn: 'en-US-AvaMultilingualNeural',
   voiceDe: 'de-DE-TanjaNeural',
   voiceZh: 'zh-CN-XiaoxiaoNeural',
@@ -1362,7 +1362,7 @@ class DictationSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName('启用状态').setDesc('启用后在右侧栏显示听写工作台；关闭后界面完全隐藏。快捷键 Ctrl+Shift+D。')
       .addToggle(t => t.setValue(s.enabled).onChange(async v => { s.enabled = v; await p.saveDataAll(); }));
 
-    new Setting(containerEl).setName('TTS 解释器路径').setDesc('内置 edge-tts 的 Python 解释器绝对路径，用于句段语音合成。')
+    new Setting(containerEl).setName('TTS 解释器路径').setDesc('已安装 edge-tts 的 Python 解释器（命令或绝对路径）。Windows 常用 python，macOS / Linux 常用 python3。')
       .addText(t => t.setPlaceholder('python.exe').setValue(s.pythonPath).onChange(async v => { s.pythonPath = v; await p.saveDataAll(); }));
 
     new Setting(containerEl).setName('英语语音').addText(t => t.setValue(s.voiceEn).onChange(async v => { s.voiceEn = v; await p.saveDataAll(); }));
