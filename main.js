@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS = {
   hoverPeekMs: 2500,
   autoPlay: false,
   followCursor: false,
+  linkReveal: false,
   minSentenceLength: 18,
   apiKey: '',
   apiUrl: 'https://api.deepseek.com/chat/completions',
@@ -277,9 +278,10 @@ class SentenceDictationPlugin extends Plugin {
     this.currentIndex = 0;
     this.currentFile = null;
     this.lineStarts = [];
-    this.pinned = false;
-    this.peeking = false;
-    this.peekTimer = null;
+    this.reveal = {
+      source: { pinned: false, peeking: false, timer: null },
+      translation: { pinned: false, peeking: false, timer: null },
+    };
     this.audio = null;
     this.audioUrl = null;
     this.playToken = 0;
@@ -287,41 +289,45 @@ class SentenceDictationPlugin extends Plugin {
     this.audioJobs = new Map();
     this.transJobs = new Set();
 
-    this.ribbonIcon = this.addRibbonIcon('headphones', '句子听写：显示/隐藏侧栏', () => {
+    this.ribbonIcon = this.addRibbonIcon('headphones', '句段听写工作台：显示 / 隐藏侧栏', () => {
       this.toggle();
     });
     this.ribbonIcon.toggleClass('sd-ribbon-active', this.settings.enabled);
 
     this.addCommand({
       id: 'toggle',
-      name: '显示/隐藏句子听写侧栏',
+      name: '听写工作台：显示 / 隐藏侧栏',
       hotkeys: [{ modifiers: ['Mod', 'Shift'], key: 'D' }],
       callback: () => this.toggle(),
     });
     this.addCommand({
-      id: 'next', name: '下一句',
+      id: 'next', name: '听写工作台：跳至下一句段',
       callback: () => { if (this.settings.enabled) this.setCurrent(this.currentIndex + 1); },
     });
     this.addCommand({
-      id: 'prev', name: '上一句',
+      id: 'prev', name: '听写工作台：跳至上一句段',
       callback: () => { if (this.settings.enabled) this.setCurrent(this.currentIndex - 1); },
     });
     this.addCommand({
-      id: 'play', name: '播放/停止当前句',
+      id: 'play', name: '听写工作台：播放 / 停止当前句段',
       callback: () => { if (this.settings.enabled) this.audio ? this.stopAudio() : this.playCurrent(); },
     });
     this.addCommand({
-      id: 'reveal', name: '固定显示/重新模糊当前句',
+      id: 'reveal', name: '听写工作台：锁定 / 恢复文本遮罩',
       callback: () => {
         if (!this.settings.enabled) return;
-        this.pinned = !this.pinned;
-        clearTimeout(this.peekTimer);
-        this.peeking = false;
-        this.view?.applyReveal();
+        const anyPinned = Object.values(this.reveal).some((st) => st.pinned);
+        for (const st of Object.values(this.reveal)) {
+          st.pinned = !anyPinned;
+          st.peeking = false;
+          clearTimeout(st.timer);
+        }
+        this.view?.applyReveal('source');
+        this.view?.applyReveal('translation');
       },
     });
     this.addCommand({
-      id: 'goto-cursor', name: '跳到编辑器光标所在句',
+      id: 'goto-cursor', name: '听写工作台：定位光标所在句段',
       callback: () => { if (this.settings.enabled) this.goToCursor(); },
     });
 
@@ -347,7 +353,7 @@ class SentenceDictationPlugin extends Plugin {
 
   onunload() {
     this.stopAudio();
-    clearTimeout(this.peekTimer);
+    this.resetReveal();
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) leaf.detach();
     if (this.ribbonIcon) this.ribbonIcon.remove();
   }
@@ -374,13 +380,25 @@ class SentenceDictationPlugin extends Plugin {
     if (this.settings.enabled) {
       await this.openPanel();
       await this.refreshActiveFile(null, true);
-      new Notice('句子听写已启用 · Ctrl+Shift+D 可关闭');
+      new Notice('听写工作台已启用 · Ctrl+Shift+D 可关闭');
     } else {
       this.stopAudio();
-      clearTimeout(this.peekTimer);
+      this.resetReveal();
       for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) leaf.detach();
-      new Notice('句子听写已关闭');
+      new Notice('听写工作台已关闭');
     }
+  }
+
+  resetReveal() {
+    for (const st of Object.values(this.reveal || {})) {
+      clearTimeout(st.timer);
+      st.pinned = false;
+      st.peeking = false;
+    }
+  }
+
+  revealKinds(kind) {
+    return this.settings.linkReveal ? ['source', 'translation'] : [kind];
   }
 
   async openPanel() {
@@ -415,7 +433,7 @@ class SentenceDictationPlugin extends Plugin {
     this.view?.render();
     this.ensureTranslation(this.currentIndex);
     if (rec && rec.index > 0) {
-      new Notice(`《${target.basename}》上次进行到第 ${rec.index + 1} 句`);
+      new Notice(`《${target.basename}》上次进行到句段 ${rec.index + 1}`);
     }
   }
 
@@ -433,10 +451,8 @@ class SentenceDictationPlugin extends Plugin {
     }
     this.stopAudio();
     this.currentIndex = next;
-    // 关键语义：切换句子不保留任何显示状态
-    this.pinned = false;
-    this.peeking = false;
-    clearTimeout(this.peekTimer);
+    // 关键语义：切换句段不保留任何揭示状态
+    this.resetReveal();
     this.view?.renderCard();
     this.view?.updateSelection();
     this.view?.updateCursorInfo();
@@ -512,7 +528,7 @@ class SentenceDictationPlugin extends Plugin {
   }
 
   async deepSeekTranslate(text) {
-    if (!this.settings.apiKey) throw new Error('未配置 DeepSeek API Key');
+    if (!this.settings.apiKey) throw new Error('未配置 DeepSeek API 密钥');
     const res = await requestUrl({
       url: this.settings.apiUrl,
       method: 'POST',
@@ -717,10 +733,11 @@ class DictationView extends ItemView {
     this.plugin = plugin;
     this.translationKey = null;
     this.lastTranslation = '';
+    this.cards = null;
   }
 
   getViewType() { return VIEW_TYPE; }
-  getDisplayText() { return '句子听写'; }
+  getDisplayText() { return '句段听写工作台'; }
   getIcon() { return 'headphones'; }
 
   async onOpen() {
@@ -738,55 +755,64 @@ class DictationView extends ItemView {
     root.empty();
     const p = this.plugin;
 
-    const header = makeEl('div', 'sd-header', root);
-    const titleRow = makeEl('div', 'sd-title-row', header);
-    const title = makeEl('div', 'sd-title', titleRow);
-    title.textContent = p.currentFile ? p.currentFile.basename : '未打开 Markdown 笔记';
-    const count = makeEl('div', 'sd-count', titleRow);
-    count.textContent = `${p.sentences.length ? p.currentIndex + 1 : 0} / ${p.sentences.length}`;
+    const header = makeEl('header', 'sd-header', root);
+    const top = makeEl('div', 'sd-header-top', header);
+    const titleWrap = makeEl('div', 'sd-title-wrap', top);
+    const eyebrow = makeEl('div', 'sd-eyebrow', titleWrap);
+    eyebrow.textContent = 'DICTATION WORKSPACE';
+    const title = makeEl('div', 'sd-title', titleWrap);
+    title.textContent = p.currentFile ? p.currentFile.basename : '未载入文献';
+    const count = makeEl('div', 'sd-counter', top);
     this.countEl = count;
-    const track = makeEl('div', 'sd-progress-track', header);
-    this.progressFill = makeEl('div', 'sd-progress-fill', track);
+    const track = makeEl('div', 'sd-track', header);
+    this.progressFill = makeEl('div', 'sd-track-fill', track);
+    const sub = makeEl('div', 'sd-header-sub', header);
+    sub.textContent = '逐句听写 · 遮罩练习';
     this.updateProgress();
 
     if (!p.sentences.length) {
-      const empty = makeEl('div', 'sd-empty-state', root);
-      empty.textContent = '当前笔记未识别到可听写的句子。\n请打开一篇包含英文/中文正文的 Markdown 笔记。';
+      const empty = makeEl('div', 'sd-no-sentences', root);
+      empty.textContent = '当前文献未识别到可听写的句段。\n请打开包含正文的 Markdown 笔记。';
       return;
     }
 
-    const toolbar = makeEl('div', 'sd-toolbar', root);
+    const transport = makeEl('div', 'sd-transport', root);
     const mkBtn = (icon, label, cls, fn) => {
-      const b = makeEl('button', `sd-btn ${cls || ''}`, toolbar);
+      const b = makeEl('button', `sd-icon-btn ${cls || ''}`, transport);
       setIcon(b, icon);
-      b.setAttribute('aria-label', label);
       b.title = label;
+      b.setAttribute('aria-label', label);
       b.onclick = fn;
       return b;
     };
-    mkBtn('skip-back', '上一句', '', () => p.setCurrent(p.currentIndex - 1));
-    this.playBtn = mkBtn('play', '播放当前句', 'sd-play', () => {
+    mkBtn('skip-back', '跳至上一句段', '', () => p.setCurrent(p.currentIndex - 1));
+    this.playBtn = mkBtn('play', '播放当前句段', 'sd-btn-primary', () => {
       if (p.audio) p.stopAudio(); else p.playCurrent();
     });
-    mkBtn('skip-forward', '下一句', '', () => p.setCurrent(p.currentIndex + 1));
-    mkBtn('rotate-ccw', '重新播放', '', () => p.playCurrent());
-
-    const autoBtn = mkBtn('infinity', '连续播放下一句', '', () => {
+    mkBtn('skip-forward', '跳至下一句段', '', () => p.setCurrent(p.currentIndex + 1));
+    mkBtn('rotate-ccw', '重播当前句段', '', () => p.playCurrent());
+    const autoBtn = mkBtn('repeat', '连续播放', '', () => {
       p.settings.autoPlay = !p.settings.autoPlay;
       p.saveDataAll();
       autoBtn.toggleClass('is-active', p.settings.autoPlay);
     });
     autoBtn.toggleClass('is-active', p.settings.autoPlay);
+    const linkBtn = mkBtn('link', '双栏同步揭示', '', () => {
+      p.settings.linkReveal = !p.settings.linkReveal;
+      p.saveDataAll();
+      linkBtn.toggleClass('is-active', p.settings.linkReveal);
+    });
+    linkBtn.toggleClass('is-active', p.settings.linkReveal);
 
-    makeEl('div', 'sd-spacer', toolbar);
-
-    const voiceSelect = makeEl('select', 'sd-select', toolbar);
-    voiceSelect.title = '音色';
+    const options = makeEl('div', 'sd-options', root);
+    const voiceLabel = makeEl('span', 'sd-option-label', options);
+    voiceLabel.textContent = '语音';
+    const voiceSelect = makeEl('select', 'sd-select', options);
     const voices = [
-      ['', '自动（按语言）'],
-      [p.settings.voiceEn, `EN · ${p.settings.voiceEn}`],
-      [p.settings.voiceDe, `DE · ${p.settings.voiceDe}`],
-      [p.settings.voiceZh, `ZH · ${p.settings.voiceZh}`],
+      ['', '自动识别语言'],
+      [p.settings.voiceEn, `英语 · ${p.settings.voiceEn}`],
+      [p.settings.voiceDe, `德语 · ${p.settings.voiceDe}`],
+      [p.settings.voiceZh, `中文 · ${p.settings.voiceZh}`],
     ];
     for (const [value, label] of voices) {
       const o = makeEl('option', '', voiceSelect);
@@ -797,136 +823,168 @@ class DictationView extends ItemView {
     voiceSelect.onchange = () => {
       p.settings.forceVoice = voiceSelect.value;
       p.saveDataAll();
-      new Notice('音色已更新，下一句生效');
+      new Notice('语音配置已更新，下一句段生效');
     };
 
-    const rate = makeEl('input', 'sd-range', toolbar);
+    const rateLabel = makeEl('span', 'sd-option-label', options);
+    rateLabel.textContent = '语速';
+    const rate = makeEl('input', 'sd-range', options);
     rate.type = 'range';
     rate.min = '-30'; rate.max = '40'; rate.step = '5';
     rate.value = String(p.settings.rate);
-    rate.title = `语速 ${p.settings.rate}%`;
+    this.rateValue = makeEl('span', 'sd-option-value', options);
+    this.rateValue.textContent = `${p.settings.rate}%`;
     rate.oninput = () => {
       p.settings.rate = Number(rate.value);
-      rate.title = `语速 ${p.settings.rate}%`;
+      this.rateValue.textContent = `${p.settings.rate}%`;
       p.saveDataAll();
     };
 
-    this.cardEl = makeEl('div', 'sd-card', root);
+    this.cards = {
+      source: this.buildCard(root, 'source', '原文 · SOURCE', 'sd-card-source'),
+      translation: this.buildCard(root, 'translation', '译文 · TRANSLATION', 'sd-card-translation'),
+    };
+
+    this.metaEl = makeEl('div', 'sd-meta', root);
     this.renderCard();
 
     const cursorBox = makeEl('div', 'sd-section', root);
     const ct = makeEl('div', 'sd-section-title', cursorBox);
-    ct.textContent = '编辑器光标';
+    ct.textContent = '光标定位';
     this.cursorLine = makeEl('div', 'sd-cursor-line', cursorBox);
     this.updateCursorInfo();
-    const cursorBtns = makeEl('div', 'sd-toolbar', cursorBox);
-    cursorBtns.style.margin = '8px 0 0 0';
-    const mkSmall = (label, fn, active) => {
-      const b = makeEl('button', 'sd-btn', cursorBtns);
+    const cursorBtns = makeEl('div', 'sd-actions', cursorBox);
+    const mkTextBtn = (label, fn, active) => {
+      const b = makeEl('button', 'sd-text-btn', cursorBtns);
       b.textContent = label;
       b.onclick = fn;
       if (active !== undefined) b.toggleClass('is-active', active);
       return b;
     };
-    mkSmall('定位光标句', () => p.goToCursor());
-    mkSmall('朗读选中内容', () => p.readSelection());
-    const followBtn = mkSmall('跟随光标', () => {
+    mkTextBtn('定位光标句段', () => p.goToCursor());
+    mkTextBtn('朗读选区', () => p.readSelection());
+    const followBtn = mkTextBtn('光标联动', () => {
       p.settings.followCursor = !p.settings.followCursor;
       p.saveDataAll();
       followBtn.toggleClass('is-active', p.settings.followCursor);
     }, p.settings.followCursor);
 
-    const details = makeEl('details', 'sd-list', root);
+    const details = makeEl('details', 'sd-index', root);
     const summary = makeEl('summary', '', details);
-    summary.textContent = `全部句子（${p.sentences.length}）· 点击跳转`;
-    this.listEl = makeEl('div', 'sd-sent-list', details);
+    summary.textContent = `句段索引（${p.sentences.length}）· 单击跳转`;
+    this.listEl = makeEl('div', 'sd-index-list', details);
     this.renderList();
 
-    const resetBtn = makeEl('button', 'sd-btn', root);
-    resetBtn.textContent = '重置本篇进度';
-    resetBtn.style.cssText = 'margin-top:12px;width:100%;';
+    const resetBtn = makeEl('button', 'sd-text-btn sd-reset', root);
+    resetBtn.textContent = '重置当前文献进度';
     resetBtn.onclick = async () => {
       delete p.data.progress[p.currentFile.path];
       await p.saveDataAll();
       p.setCurrent(0, { force: true, byCursor: true });
-      new Notice('本篇进度已重置');
+      new Notice('当前文献进度已重置');
     };
   }
 
+  buildCard(parent, kind, label, cls) {
+    const card = makeEl('section', `sd-card ${cls}`, parent);
+    const head = makeEl('div', 'sd-card-head', card);
+    const tag = makeEl('span', 'sd-card-tag', head);
+    tag.textContent = label;
+    const status = makeEl('span', 'sd-card-status', head);
+    status.textContent = '—';
+    const text = makeEl('div', 'sd-card-text sd-masked', card);
+    const foot = makeEl('div', 'sd-card-foot', card);
+    const dot = makeEl('span', 'sd-state-dot', foot);
+    const hint = makeEl('span', 'sd-card-hint', foot);
+    hint.textContent = '悬停预览 · 单击锁定';
+    const refs = { card, status, text, dot, hint };
+    card.onmouseenter = () => this.onCardEnter(kind);
+    card.onmouseleave = () => this.onCardLeave(kind);
+    card.onclick = (ev) => {
+      if (ev.target.closest('button, select, input, a')) return;
+      this.onCardClick(kind);
+    };
+    return refs;
+  }
+
+  onCardEnter(kind) {
+    const p = this.plugin;
+    for (const k of p.revealKinds(kind)) {
+      const st = p.reveal[k];
+      clearTimeout(st.timer);
+      st.peeking = true;
+      this.applyReveal(k);
+      st.timer = setTimeout(() => {
+        if (!st.pinned) { st.peeking = false; this.applyReveal(k); }
+      }, p.settings.hoverPeekMs);
+    }
+  }
+
+  onCardLeave(kind) {
+    const p = this.plugin;
+    for (const k of p.revealKinds(kind)) {
+      const st = p.reveal[k];
+      clearTimeout(st.timer);
+      st.peeking = false;
+      this.applyReveal(k);
+    }
+  }
+
+  onCardClick(kind) {
+    const p = this.plugin;
+    for (const k of p.revealKinds(kind)) {
+      const st = p.reveal[k];
+      st.pinned = !st.pinned;
+      st.peeking = false;
+      clearTimeout(st.timer);
+      this.applyReveal(k);
+    }
+  }
+
   renderCard() {
-    if (!this.cardEl) return;
+    if (!this.cards) return;
     const p = this.plugin;
     const sent = p.sentences[p.currentIndex];
     if (!sent) return;
-    this.cardEl.empty();
-    const badge = makeEl('span', 'sd-index', this.cardEl);
-    badge.textContent = `第 ${p.currentIndex + 1} 句 · ${langLabel(sent.text)}`;
-
-    this.origEl = makeEl('div', 'sd-original sd-masked', this.cardEl);
-    this.origEl.textContent = sent.text;
-    makeEl('div', 'sd-divider', this.cardEl);
-    this.transEl = makeEl('div', 'sd-translation sd-masked', this.cardEl);
-    const cached = p.getTranslation(p.currentIndex);
     this.translationKey = p.getTranslationKey(p.currentIndex);
+    const cached = p.getTranslation(p.currentIndex);
     this.lastTranslation = cached;
-    this.transEl.textContent = cached || '译文准备中…';
-    this.transEl.toggleClass('sd-empty', !cached);
 
-    const hint = makeEl('div', 'sd-hint', this.cardEl);
-    const dot = makeEl('span', 'sd-pin-dot', hint);
-    const label = makeEl('span', '', hint);
-    label.textContent = '悬停短暂显示 · 点击固定显示 · 切换句子后重新模糊';
-    this.pinDot = dot;
-    this.hintLabel = label;
+    this.cards.source.text.textContent = sent.text;
+    this.cards.source.status.textContent = `${langLabel(sent.text)} · SEGMENT ${String(p.currentIndex + 1).padStart(2, '0')}`;
+    this.cards.translation.text.textContent = cached || '译文加载中…';
+    this.cards.translation.text.classList.toggle('sd-empty', !cached);
+    this.cards.translation.status.textContent = cached ? 'READY' : 'LOADING';
 
-    this.cardEl.onmouseenter = () => {
-      if (p.pinned) return;
-      clearTimeout(p.peekTimer);
-      p.peeking = true;
-      this.applyReveal();
-      p.peekTimer = setTimeout(() => {
-        if (!p.pinned) { p.peeking = false; this.applyReveal(); }
-      }, p.settings.hoverPeekMs);
-    };
-    this.cardEl.onmouseleave = () => {
-      if (p.pinned) return;
-      clearTimeout(p.peekTimer);
-      p.peeking = false;
-      this.applyReveal();
-    };
-    this.cardEl.onclick = (ev) => {
-      if (ev.target.closest('button, select, input, a')) return;
-      p.pinned = !p.pinned;
-      p.peeking = false;
-      clearTimeout(p.peekTimer);
-      this.applyReveal();
-    };
-    this.applyReveal();
+    for (const kind of ['source', 'translation']) this.applyReveal(kind);
+    if (this.metaEl) {
+      const voice = detectVoice(sent.text, p.settings);
+      this.metaEl.textContent = `语音 ${p.settings.forceVoice || voice} · 语速 ${p.settings.rate}% · 音频 ${p.settings.cacheDir}/audio`;
+    }
     this.countEl.textContent = `${p.currentIndex + 1} / ${p.sentences.length}`;
     this.updateProgress();
     this.updateSelection();
   }
 
-  applyReveal() {
-    if (!this.origEl || !this.transEl) return;
-    const reveal = this.plugin.pinned || this.plugin.peeking;
-    this.origEl.classList.toggle('sd-revealed', reveal);
-    this.origEl.classList.toggle('sd-masked', !reveal);
-    this.transEl.classList.toggle('sd-revealed', reveal);
-    this.transEl.classList.toggle('sd-masked', !reveal);
-    this.cardEl.toggleClass('is-pinned', this.plugin.pinned);
-    if (this.hintLabel) {
-      this.hintLabel.textContent = this.plugin.pinned
-        ? '已固定显示 · 再次点击恢复模糊'
-        : '悬停短暂显示 · 点击固定显示 · 切换句子后重新模糊';
-    }
+  applyReveal(kind) {
+    const refs = this.cards && this.cards[kind];
+    if (!refs) return;
+    const st = this.plugin.reveal[kind];
+    const revealed = st.pinned || st.peeking;
+    refs.text.classList.toggle('sd-revealed', revealed);
+    refs.text.classList.toggle('sd-masked', !revealed);
+    refs.card.classList.toggle('is-locked', st.pinned);
+    refs.dot.classList.toggle('is-on', revealed);
+    refs.hint.textContent = st.pinned ? '已锁定 · 再次单击恢复遮罩' : '悬停预览 · 单击锁定';
   }
 
   setTranslation(text, key, loading, failed) {
-    if (!this.transEl || key !== this.translationKey) return;
+    if (key !== this.translationKey || !this.cards) return;
     this.lastTranslation = text;
-    this.transEl.textContent = text || (loading ? '译文准备中…' : '暂无译文');
-    this.transEl.toggleClass('sd-empty', !text || failed);
+    const refs = this.cards.translation;
+    refs.text.textContent = text || (loading ? '译文加载中…' : '暂无译文');
+    refs.text.classList.toggle('sd-empty', !text || failed);
+    refs.status.textContent = failed ? 'ERROR' : text ? 'READY' : '暂无';
   }
 
   updateProgress() {
@@ -938,7 +996,7 @@ class DictationView extends ItemView {
 
   updateSelection() {
     if (!this.listEl) return;
-    const items = this.listEl.querySelectorAll('.sd-sent-item');
+    const items = this.listEl.querySelectorAll('.sd-index-item');
     items.forEach((el, i) => el.toggleClass('is-current', i === this.plugin.currentIndex));
     const current = items[this.plugin.currentIndex];
     if (current) current.scrollIntoView({ block: 'nearest' });
@@ -949,29 +1007,30 @@ class DictationView extends ItemView {
     const s = this.plugin.cursorSentence;
     this.cursorLine.empty();
     if (!s) {
-      this.cursorLine.textContent = '把编辑光标放入正文句子中，即可定位或朗读该句。';
+      this.cursorLine.textContent = '将编辑光标置于正文句段上，即可定位或朗读该句段。';
       return;
     }
     const b = makeEl('b', '', this.cursorLine);
-    b.textContent = `第 ${s.index + 1} 句：`;
+    b.textContent = `句段 ${s.index + 1} · `;
     this.cursorLine.appendChild(document.createTextNode(s.text.slice(0, 120)));
   }
 
   updatePlayIcon(playing, text) {
     if (!this.playBtn) return;
     setIcon(this.playBtn, playing ? 'pause' : 'play');
-    this.playBtn.setAttribute('aria-label', text || (playing ? '停止播放' : '播放当前句'));
-    this.playBtn.title = text || (playing ? '停止播放' : '播放当前句');
+    const label = text || (playing ? '暂停播放' : '播放当前句段');
+    this.playBtn.title = label;
+    this.playBtn.setAttribute('aria-label', label);
   }
 
   renderList() {
     if (!this.listEl) return;
     this.listEl.empty();
     this.plugin.sentences.forEach((s, i) => {
-      const item = makeEl('button', 'sd-sent-item', this.listEl);
-      const n = makeEl('span', 'sd-n', item);
-      n.textContent = String(i + 1);
-      const t = makeEl('span', 'sd-t', item);
+      const item = makeEl('button', 'sd-index-item', this.listEl);
+      const n = makeEl('span', 'sd-index-num', item);
+      n.textContent = String(i + 1).padStart(2, '0');
+      const t = makeEl('span', 'sd-index-text', item);
       t.textContent = s.text;
       item.onclick = () => this.plugin.setCurrent(i);
     });
@@ -979,7 +1038,6 @@ class DictationView extends ItemView {
   }
 }
 
-/* ------------------------------------------------------------------ */
 /* 设置面板                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -995,35 +1053,37 @@ class DictationSettingTab extends PluginSettingTab {
     const s = p.settings;
     containerEl.empty();
 
-    new Setting(containerEl).setName('运行状态').setDesc('启用后右侧栏显示听写界面；关闭后完全不显示。快捷键 Ctrl+Shift+D。')
+    new Setting(containerEl).setName('启用状态').setDesc('启用后在右侧栏显示听写工作台；关闭后界面完全隐藏。快捷键 Ctrl+Shift+D。')
       .addToggle(t => t.setValue(s.enabled).onChange(async v => { s.enabled = v; await p.saveDataAll(); }));
 
-    new Setting(containerEl).setName('Python 路径').setDesc('包含 edge-tts 的 Python 解释器，用于逐句合成音频。')
+    new Setting(containerEl).setName('TTS 解释器路径').setDesc('内置 edge-tts 的 Python 解释器绝对路径，用于句段语音合成。')
       .addText(t => t.setPlaceholder('python.exe').setValue(s.pythonPath).onChange(async v => { s.pythonPath = v; await p.saveDataAll(); }));
 
-    new Setting(containerEl).setName('英文音色').addText(t => t.setValue(s.voiceEn).onChange(async v => { s.voiceEn = v; await p.saveDataAll(); }));
-    new Setting(containerEl).setName('德文音色').addText(t => t.setValue(s.voiceDe).onChange(async v => { s.voiceDe = v; await p.saveDataAll(); }));
-    new Setting(containerEl).setName('中文音色').addText(t => t.setValue(s.voiceZh).onChange(async v => { s.voiceZh = v; await p.saveDataAll(); }));
-    new Setting(containerEl).setName('强制音色').setDesc('留空则按句子语言自动选择英文/德文/中文音色；填写后将用于所有句子。')
+    new Setting(containerEl).setName('英语语音').addText(t => t.setValue(s.voiceEn).onChange(async v => { s.voiceEn = v; await p.saveDataAll(); }));
+    new Setting(containerEl).setName('德语语音').addText(t => t.setValue(s.voiceDe).onChange(async v => { s.voiceDe = v; await p.saveDataAll(); }));
+    new Setting(containerEl).setName('中文语音').addText(t => t.setValue(s.voiceZh).onChange(async v => { s.voiceZh = v; await p.saveDataAll(); }));
+    new Setting(containerEl).setName('指定语音').setDesc('留空则按句段语言自动选择英语、德语或中文语音；填写后覆盖所有句段。')
       .addText(t => t.setPlaceholder('留空 = 自动').setValue(s.forceVoice).onChange(async v => { s.forceVoice = v; await p.saveDataAll(); }));
 
-    new Setting(containerEl).setName('语速 (%)').setDesc('-30 到 +40，负数更慢，适合听写。')
+    new Setting(containerEl).setName('语音速率 (%)').setDesc('取值范围 -30 至 +40；负值放慢，适合听写训练。')
       .addSlider(sl => sl.setLimits(-30, 40, 5).setValue(s.rate).setDynamicTooltip().onChange(async v => { s.rate = v; await p.saveDataAll(); }));
 
-    new Setting(containerEl).setName('悬停显示时长 (毫秒)').setDesc('鼠标悬停后短暂显示原文与译文的时长。')
+    new Setting(containerEl).setName('悬停预览时长 (毫秒)').setDesc('鼠标悬停时临时解除遮罩的持续时间。')
       .addSlider(sl => sl.setLimits(600, 8000, 200).setValue(s.hoverPeekMs).setDynamicTooltip().onChange(async v => { s.hoverPeekMs = v; await p.saveDataAll(); }));
 
-    new Setting(containerEl).setName('连续播放').setDesc('一句播完后自动播放下一句。')
+    new Setting(containerEl).setName('连续播放模式').setDesc('当前句段播完后自动进入下一句段。')
       .addToggle(t => t.setValue(s.autoPlay).onChange(async v => { s.autoPlay = v; await p.saveDataAll(); }));
 
-    new Setting(containerEl).setName('跟随编辑器光标').setDesc('在笔记中移动光标时，侧栏自动切换到光标所在句（不改写已保存的进度）。')
+    new Setting(containerEl).setName('光标联动').setDesc('编辑光标移动时自动切换到所在句段；不改写已保存的阅读进度。')
       .addToggle(t => t.setValue(s.followCursor).onChange(async v => { s.followCursor = v; await p.saveDataAll(); }));
+    new Setting(containerEl).setName('双栏同步揭示').setDesc('开启后，悬停或锁定原文/译文任一栏会同步作用于另一栏。')
+      .addToggle(t => t.setValue(s.linkReveal).onChange(async v => { s.linkReveal = v; await p.saveDataAll(); }));
 
-    new Setting(containerEl).setName('最短句子长度').setDesc('字符数，过短的片段（标题、署名等）会被忽略。')
+    new Setting(containerEl).setName('最小句段长度').setDesc('字符数阈值；低于该值的片段视为非正文并忽略。')
       .addSlider(sl => sl.setLimits(8, 60, 2).setValue(s.minSentenceLength).setDynamicTooltip().onChange(async v => { s.minSentenceLength = v; await p.saveDataAll(); }));
 
-    containerEl.createEl('h3', { text: '翻译（DeepSeek）' });
-    const keySetting = new Setting(containerEl).setName('API Key').setDesc('保存在本仓库的插件数据文件中。')
+    containerEl.createEl('h3', { text: '译文服务 · DeepSeek' });
+    const keySetting = new Setting(containerEl).setName('API 密钥').setDesc('保存在本仓库插件数据文件中，不会外传。')
       .addText(t => {
         t.setPlaceholder('sk-...');
         t.setValue(s.apiKey);
@@ -1040,23 +1100,23 @@ class DictationSettingTab extends PluginSettingTab {
         s.apiKey = m[1];
         await p.saveDataAll();
         this.display();
-        new Notice('已读取现有脚本中的 API Key');
+        new Notice('已从现有脚本读取 API 密钥');
       } catch (e) {
         new Notice(`读取失败：${e.message}`);
       }
     }));
 
-    new Setting(containerEl).setName('API 地址').addText(t => t.setValue(s.apiUrl).onChange(async v => { s.apiUrl = v; await p.saveDataAll(); }));
-    new Setting(containerEl).setName('模型').addText(t => t.setValue(s.model).onChange(async v => { s.model = v; await p.saveDataAll(); }));
+    new Setting(containerEl).setName('服务端点').addText(t => t.setValue(s.apiUrl).onChange(async v => { s.apiUrl = v; await p.saveDataAll(); }));
+    new Setting(containerEl).setName('模型标识').addText(t => t.setValue(s.model).onChange(async v => { s.model = v; await p.saveDataAll(); }));
 
-    containerEl.createEl('h3', { text: '缓存与数据' });
-    new Setting(containerEl).setName('音频缓存目录').setDesc('相对仓库根目录。')
+    containerEl.createEl('h3', { text: '缓存与数据管理' });
+    new Setting(containerEl).setName('语音缓存目录').setDesc('相对仓库根目录；句段 MP3 存放于其 audio 子目录。')
       .addText(t => t.setValue(s.cacheDir).onChange(async v => { s.cacheDir = v; await p.saveDataAll(); }));
 
-    new Setting(containerEl).setName('清空全部进度').addButton(b => b.setButtonText('清空').setWarning().onClick(async () => {
+    new Setting(containerEl).setName('清空全部阅读进度').addButton(b => b.setButtonText('清空').setWarning().onClick(async () => {
       p.data.progress = {};
       await p.saveDataAll();
-      new Notice('进度已清空');
+      new Notice('阅读进度已清空');
     }));
     new Setting(containerEl).setName('清空译文缓存').addButton(b => b.setButtonText('清空').setWarning().onClick(async () => {
       p.data.translations = {};
@@ -1065,7 +1125,7 @@ class DictationSettingTab extends PluginSettingTab {
     }));
 
     const stats = containerEl.createEl('p', { cls: 'sd-settings-stats' });
-    stats.textContent = `已记录 ${Object.keys(p.data.progress).length} 篇笔记进度，${Object.keys(p.data.translations).length} 条译文缓存。`;
+    stats.textContent = `已记录 ${Object.keys(p.data.progress).length} 篇文献进度，${Object.keys(p.data.translations).length} 条译文缓存。`;
   }
 }
 

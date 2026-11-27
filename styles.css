@@ -1,238 +1,345 @@
-/* Sentence Dictation — theme-adaptive right sidebar styles */
+/* Sentence Dictation — 句段听写工作台 · 右侧栏样式 */
 
 .sd-view {
-  --sd-accent: var(--interactive-accent, #7c6cf0);
-  --sd-accent-hover: var(--interactive-accent-hover, #8b7cf6);
-  --sd-surface: var(--background-secondary, #f6f7fb);
-  --sd-surface-alt: var(--background-primary, #ffffff);
-  --sd-border: var(--background-modifier-border, #e3e5ec);
-  --sd-text: var(--text-normal, #24263a);
-  --sd-muted: var(--text-muted, #818699);
-  padding: 0 12px 28px 12px;
-  font-family: var(--font-interface);
+  --sd-bg: var(--background-primary, #ffffff);
+  --sd-surface: var(--background-secondary, #f7f8fb);
+  --sd-soft: var(--background-modifier-form-field, #f1f3f9);
+  --sd-border: var(--background-modifier-border, #e4e7ee);
+  --sd-text: var(--text-normal, #1f2433);
+  --sd-muted: var(--text-muted, #7c8496);
+  --sd-accent: var(--interactive-accent, #6c5ce7);
+  --sd-accent-soft: rgba(108, 92, 231, 0.11);
+  --sd-teal: #2f9e8f;
+  padding: 0 12px 26px;
   color: var(--sd-text);
+  font-family: var(--font-interface);
 }
+
+/* ---------- 顶部信息区 ---------- */
 
 .sd-view .sd-header {
   position: sticky;
   top: 0;
-  z-index: 3;
-  margin: 0 -12px 12px -12px;
-  padding: 14px 14px 10px 14px;
-  background: linear-gradient(135deg, var(--sd-surface), var(--sd-surface-alt));
+  z-index: 5;
+  margin: 0 -12px 14px;
+  padding: 13px 14px 10px;
+  background: var(--sd-bg);
   border-bottom: 1px solid var(--sd-border);
-  backdrop-filter: blur(10px);
 }
 
-.sd-view .sd-title-row {
+.sd-view .sd-header-top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+}
+
+.sd-view .sd-title-wrap { min-width: 0; }
+
+.sd-view .sd-eyebrow {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--sd-muted);
+  margin-bottom: 3px;
 }
 
 .sd-view .sd-title {
   font-size: 15px;
   font-weight: 650;
-  letter-spacing: .2px;
+  letter-spacing: .1px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sd-view .sd-count {
+.sd-view .sd-counter {
   flex: 0 0 auto;
-  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--sd-soft);
   color: var(--sd-muted);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
+  letter-spacing: .3px;
 }
 
-.sd-view .sd-progress-track {
-  height: 4px;
-  margin-top: 9px;
+.sd-view .sd-track {
+  height: 3px;
+  margin-top: 10px;
   border-radius: 999px;
   background: var(--sd-border);
   overflow: hidden;
 }
 
-.sd-view .sd-progress-fill {
+.sd-view .sd-track-fill {
   height: 100%;
+  width: 0;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--sd-accent), var(--sd-accent-hover));
-  transition: width .28s ease;
+  background: var(--sd-accent);
+  transition: width .3s ease;
 }
 
-.sd-view .sd-toolbar {
+.sd-view .sd-header-sub {
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--sd-muted);
+  letter-spacing: .2px;
+}
+
+.sd-view .sd-no-sentences {
+  margin-top: 20px;
+  padding: 30px 16px;
+  border: 1px dashed var(--sd-border);
+  border-radius: 12px;
+  text-align: center;
+  white-space: pre-line;
+  font-size: 12px;
+  line-height: 1.9;
+  color: var(--sd-muted);
+}
+
+/* ---------- 播放控制 ---------- */
+
+.sd-view .sd-transport {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 5px;
-  margin-bottom: 12px;
+  margin-bottom: 9px;
 }
 
-.sd-view button.sd-btn {
+.sd-view button.sd-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 28px;
-  min-width: 28px;
-  padding: 0 8px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   border: 1px solid var(--sd-border);
-  border-radius: 8px;
-  background: var(--sd-surface-alt);
+  border-radius: 9px;
+  background: var(--sd-bg);
   color: var(--sd-text);
   cursor: pointer;
-  font-size: 12px;
   transition: background .15s ease, border-color .15s ease, transform .12s ease;
 }
 
-.sd-view button.sd-btn:hover {
-  background: var(--sd-surface);
+.sd-view button.sd-icon-btn svg { width: 15px; height: 15px; }
+
+.sd-view button.sd-icon-btn:hover {
   border-color: var(--sd-accent);
+  background: var(--sd-accent-soft);
 }
 
-.sd-view button.sd-btn:active { transform: translateY(1px); }
+.sd-view button.sd-icon-btn:active { transform: translateY(1px); }
 
-.sd-view button.sd-btn.is-active {
+.sd-view button.sd-icon-btn.is-active {
+  border-color: var(--sd-accent);
+  background: var(--sd-accent-soft);
+  color: var(--sd-accent);
+}
+
+.sd-view button.sd-icon-btn.sd-btn-primary {
+  width: 36px;
   background: var(--sd-accent);
   border-color: var(--sd-accent);
-  color: var(--text-on-accent, #fff);
+  color: var(--text-on-accent, #ffffff);
 }
 
-.sd-view button.sd-play {
-  min-width: 38px;
-  background: var(--sd-accent);
-  border-color: var(--sd-accent);
-  color: var(--text-on-accent, #fff);
-}
+.sd-view button.sd-icon-btn.sd-btn-primary:hover { filter: brightness(1.08); }
 
-.sd-view button.sd-play:hover { background: var(--sd-accent-hover); }
+/* ---------- 语音选项 ---------- */
 
-.sd-view .sd-spacer { flex: 1 1 auto; }
-
-.sd-view .sd-select,
-.sd-view .sd-range {
-  height: 28px;
+.sd-view .sd-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 8px 9px;
   border: 1px solid var(--sd-border);
-  border-radius: 8px;
-  background: var(--sd-surface-alt);
-  color: var(--sd-text);
-  font-size: 11px;
-  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--sd-surface);
 }
 
-.sd-view .sd-range { padding: 0; width: 74px; accent-color: var(--sd-accent); }
+.sd-view .sd-option-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+  color: var(--sd-muted);
+}
+
+.sd-view .sd-option-value {
+  min-width: 30px;
+  font-size: 10px;
+  color: var(--sd-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-view .sd-select {
+  height: 25px;
+  max-width: 190px;
+  padding: 0 5px;
+  border: 1px solid var(--sd-border);
+  border-radius: 7px;
+  background: var(--sd-bg);
+  color: var(--sd-text);
+  font-size: 10.5px;
+}
+
+.sd-view .sd-range {
+  width: 68px;
+  height: 18px;
+  padding: 0;
+  accent-color: var(--sd-accent);
+}
+
+/* ---------- 双栏文本卡片 ---------- */
 
 .sd-view .sd-card {
   position: relative;
-  padding: 16px 16px 14px 16px;
+  margin-bottom: 10px;
+  padding: 13px 14px 10px 16px;
   border: 1px solid var(--sd-border);
-  border-radius: 13px;
-  background: linear-gradient(160deg, var(--sd-surface-alt), var(--sd-surface));
-  box-shadow: 0 3px 14px rgba(20, 22, 40, .06);
+  border-radius: 12px;
   cursor: pointer;
   overflow: hidden;
-  transition: border-color .2s ease, box-shadow .2s ease;
+  transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
 }
-
-.sd-view .sd-card:hover { border-color: var(--sd-accent); box-shadow: 0 5px 18px rgba(20, 22, 40, .1); }
 
 .sd-view .sd-card::before {
   content: "";
   position: absolute;
-  inset: 0 auto 0 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
   width: 3px;
-  background: var(--sd-accent);
-  opacity: .75;
 }
 
-.sd-view .sd-index {
-  display: inline-block;
-  padding: 2px 8px;
-  margin-bottom: 10px;
-  border-radius: 999px;
-  background: var(--sd-accent);
-  color: var(--text-on-accent, #fff);
-  font-size: 10px;
+.sd-view .sd-card-source::before { background: var(--sd-accent); }
+.sd-view .sd-card-translation::before { background: var(--sd-teal); }
+
+.sd-view .sd-card-source {
+  background: linear-gradient(180deg, var(--sd-bg), var(--sd-surface));
+}
+
+.sd-view .sd-card-translation { background: var(--sd-surface); }
+
+.sd-view .sd-card:hover {
+  border-color: var(--sd-accent);
+  box-shadow: 0 4px 16px rgba(24, 28, 50, .07);
+}
+
+.sd-view .sd-card.is-locked { border-color: var(--sd-accent); }
+
+.sd-view .sd-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.sd-view .sd-card-tag {
+  font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: .5px;
-}
-
-.sd-view .sd-original {
-  font-size: 15px;
-  line-height: 1.75;
-  letter-spacing: .1px;
-  font-family: var(--font-text);
-}
-
-.sd-view .sd-divider {
-  height: 1px;
-  margin: 13px 0 11px;
-  background: linear-gradient(90deg, var(--sd-border), transparent);
-}
-
-.sd-view .sd-translation {
-  font-size: 13px;
-  line-height: 1.75;
+  letter-spacing: 1.1px;
   color: var(--sd-muted);
-  font-family: var(--font-text);
 }
 
-.sd-view .sd-translation.sd-empty { font-style: italic; opacity: .65; }
+.sd-view .sd-card-status {
+  font-size: 9px;
+  letter-spacing: .7px;
+  color: var(--sd-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sd-view .sd-card-text {
+  min-height: 40px;
+  font-size: 13.5px;
+  line-height: 1.78;
+  transition: filter .24s ease, opacity .24s ease;
+}
+
+.sd-view .sd-card-source .sd-card-text {
+  font-family: var(--font-text, "Times New Roman"), serif;
+  font-size: 15px;
+  color: var(--sd-text);
+}
+
+.sd-view .sd-card-translation .sd-card-text { color: var(--sd-muted); }
+
+.sd-view .sd-card-text.sd-empty { font-style: italic; opacity: .55; }
 
 .sd-view .sd-masked {
   filter: blur(6px);
-  opacity: .78;
+  opacity: .55;
   user-select: none;
-  transition: filter .24s ease, opacity .24s ease;
 }
 
 .sd-view .sd-revealed {
   filter: none;
   opacity: 1;
   user-select: text;
-  transition: filter .24s ease, opacity .24s ease;
 }
 
-.sd-view .sd-hint {
-  margin-top: 11px;
-  font-size: 10.5px;
-  color: var(--sd-muted);
+.sd-view .sd-card-foot {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--sd-border);
 }
 
-.sd-view .sd-pin-dot {
+.sd-view .sd-state-dot {
   width: 6px;
   height: 6px;
+  flex: 0 0 auto;
   border-radius: 50%;
   background: var(--sd-border);
   transition: background .2s ease;
 }
 
-.sd-view .sd-card.is-pinned .sd-pin-dot { background: var(--sd-accent); }
+.sd-view .sd-state-dot.is-on { background: var(--sd-accent); }
+
+.sd-view .sd-card-hint {
+  font-size: 10px;
+  color: var(--sd-muted);
+}
+
+.sd-view .sd-card-translation .sd-state-dot.is-on { background: var(--sd-teal); }
+
+.sd-view .sd-meta {
+  margin: 2px 0 14px;
+  font-size: 9.5px;
+  line-height: 1.6;
+  color: var(--sd-muted);
+  word-break: break-all;
+}
+
+/* ---------- 光标定位 / 句段索引 ---------- */
 
 .sd-view .sd-section {
-  margin-top: 14px;
-  padding: 10px 11px;
+  padding: 11px 12px;
   border: 1px solid var(--sd-border);
   border-radius: 10px;
-  background: var(--sd-surface-alt);
+  background: var(--sd-surface);
 }
 
 .sd-view .sd-section-title {
-  font-size: 11px;
-  font-weight: 650;
-  color: var(--sd-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
   text-transform: uppercase;
-  letter-spacing: .6px;
-  margin-bottom: 8px;
+  color: var(--sd-muted);
+  margin-bottom: 7px;
 }
 
 .sd-view .sd-cursor-line {
   font-size: 11.5px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--sd-muted);
   overflow: hidden;
   display: -webkit-box;
@@ -240,21 +347,54 @@
   -webkit-line-clamp: 2;
 }
 
-.sd-view .sd-cursor-line b { color: var(--sd-text); font-weight: 600; }
+.sd-view .sd-cursor-line b { color: var(--sd-text); font-weight: 650; }
 
-.sd-view details.sd-list { margin-top: 12px; }
-
-.sd-view details.sd-list > summary {
-  cursor: pointer;
-  font-size: 11px;
-  color: var(--sd-muted);
-  list-style: none;
-  padding: 4px 0;
+.sd-view .sd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
 }
 
-.sd-view details.sd-list > summary::-webkit-details-marker { display: none; }
+.sd-view button.sd-text-btn {
+  padding: 5px 10px;
+  border: 1px solid var(--sd-border);
+  border-radius: 7px;
+  background: var(--sd-bg);
+  color: var(--sd-text);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
 
-.sd-view .sd-sent-list {
+.sd-view button.sd-text-btn:hover { border-color: var(--sd-accent); background: var(--sd-accent-soft); }
+
+.sd-view button.sd-text-btn.is-active {
+  border-color: var(--sd-accent);
+  background: var(--sd-accent-soft);
+  color: var(--sd-accent);
+  font-weight: 600;
+}
+
+.sd-view button.sd-reset {
+  width: 100%;
+  margin-top: 12px;
+  color: var(--sd-muted);
+}
+
+.sd-view details.sd-index { margin-top: 12px; }
+
+.sd-view details.sd-index > summary {
+  cursor: pointer;
+  padding: 4px 0;
+  font-size: 10.5px;
+  color: var(--sd-muted);
+  list-style: none;
+}
+
+.sd-view details.sd-index > summary::-webkit-details-marker { display: none; }
+
+.sd-view .sd-index-list {
   max-height: 190px;
   overflow: auto;
   margin-top: 6px;
@@ -262,36 +402,37 @@
   border-radius: 8px;
 }
 
-.sd-view .sd-sent-item {
+.sd-view .sd-index-item {
   display: flex;
-  gap: 8px;
+  gap: 9px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 6px 9px;
   border: 0;
   border-bottom: 1px solid var(--sd-border);
   background: transparent;
   color: var(--sd-muted);
   text-align: left;
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: 10.5px;
+  line-height: 1.5;
   cursor: pointer;
 }
 
-.sd-view .sd-sent-item:last-child { border-bottom: 0; }
-.sd-view .sd-sent-item:hover { background: var(--sd-surface); }
-.sd-view .sd-sent-item.is-current { color: var(--sd-text); background: var(--sd-surface); font-weight: 600; }
-.sd-view .sd-sent-item .sd-n { flex: 0 0 24px; color: var(--sd-accent); font-variant-numeric: tabular-nums; }
-.sd-view .sd-sent-item .sd-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-view .sd-index-item:last-child { border-bottom: 0; }
+.sd-view .sd-index-item:hover { background: var(--sd-surface); }
+.sd-view .sd-index-item.is-current { background: var(--sd-accent-soft); color: var(--sd-text); font-weight: 600; }
+.sd-view .sd-index-num { flex: 0 0 22px; color: var(--sd-accent); font-variant-numeric: tabular-nums; }
+.sd-view .sd-index-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.sd-view .sd-empty-state {
-  margin-top: 22px;
-  padding: 26px 14px;
-  text-align: center;
-  border: 1px dashed var(--sd-border);
-  border-radius: 12px;
-  color: var(--sd-muted);
-  font-size: 12px;
-  line-height: 1.8;
-}
+/* ---------- 功能区图标激活态 ---------- */
 
 .sd-ribbon-active svg { color: var(--interactive-accent); }
+
+/* ---------- 设置页脚注 ---------- */
+
+.sd-settings-stats {
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--background-modifier-border);
+  font-size: 11px;
+  color: var(--text-muted);
+}
