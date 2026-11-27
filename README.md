@@ -24,7 +24,7 @@ An Obsidian desktop plugin for sentence-by-sentence dictation practice. Source a
 ### BRAT（推荐）
 
 1. 安装并启用社区插件 **BRAT**。
-2. 在 BRAT 中添加本仓库：`YOUR_USERNAME/sentence-dictation`，点击「Add Plugin」。
+2. 在 BRAT 中添加本仓库：`hollis0v0/sentence-dictation`，点击「Add Plugin」。
 3. 在弹出的列表中启用 **Sentence Dictation Workbench**。
 
 ### 手动安装
