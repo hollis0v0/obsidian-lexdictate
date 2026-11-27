@@ -55,7 +55,7 @@ python -m edge_tts --voice en-US-AvaNeural --text "Hello." --write-media test.mp
 3. 在插件列表启用 **Sentence Dictation Workbench**。
 4. 完全重启 Obsidian（或按提示 Reload），再按 `Ctrl+Shift+D` 打开侧栏。
 
-BRAT 直接从仓库 `main` 分支读取根目录的 `manifest.json`、`main.js`、`styles.css`，因此无需等待 Release 附件或社区审核。
+BRAT 直接从仓库 `main` 分支读取根目录的 `manifest.json`、`main.js`、`styles.css`，因此无需等待 Release 附件或社区审核。本插件**目前尚未提交社区插件目录**，其他用户请通过 BRAT 或手动方式安装。
 
 ### 手动安装
 
@@ -126,11 +126,18 @@ BRAT 直接从仓库 `main` 分支读取根目录的 `manifest.json`、`main.js`
   git push origin main --tags
   ```
   然后在该 Release 页面手动附加三个文件。BRAT 不依赖这些附件。
-- **社区插件目录**：上游 `obsidianmd/obsidian-releases` 关闭了 Issues，其 Pull Request API 返回 404 / GraphQL 返回 `FORBIDDEN`，必须在**已登录 GitHub 的浏览器**中手动提交。分支已推送到 `hollis0v0/obsidian-releases` 的 `add-sentence-dictation`，打开对比页检查后点 Create pull request：
-  ```
-  https://github.com/obsidianmd/obsidian-releases/compare/master...hollis0v0:obsidian-releases:add-sentence-dictation
-  ```
-  提交后由 Obsidian 团队人工审核，通常需数周。
+- **社区插件目录：暂缓提交**。上游 `obsidianmd/obsidian-releases` 当前关闭了 Pull Request（页面提示 “An owner of this repository has disabled the ability to open pull requests.”，API 相应返回 404 / GraphQL 返回 `FORBIDDEN`），且插件本身的名称与功能仍在调整，因此不急于申请收录。此前准备的分支 `hollis0v0/obsidian-releases:add-sentence-dictation` 已保留，待名称定稿、上游恢复 PR 后，再基于最新代码重新提交。
+
+### 提交社区目录前的检查清单 / Before submitting
+
+1. **先确定显示名**：`manifest.json` 的 `name` 可随时改，改后发一个新版本即可；但 `id`（当前为 `sentence-dictation`）一旦有人安装就不宜再改，它决定插件目录名与设置数据路径，改动会导致旧进度和配置失联。
+2. 检查 `manifest.json` 的 `author`、`description` 是否适合公开发布（当前 `author` 为占位值）。
+3. 完成功能打磨后生成新版本标签与 Release 附件，并确认 `versions.json` 已登记该版本。
+4. 确认上游仓库的 Pull Request 已重新开放；若开放，在已登录 GitHub 的浏览器中打开对比页，基于**最新分支**提交：
+   ```
+   https://github.com/obsidianmd/obsidian-releases/compare/master...hollis0v0:obsidian-releases:add-sentence-dictation
+   ```
+5. 提交后由 Obsidian 团队人工审核，通常需数周；期间 BRAT 安装不受影响。
 
 ---
 
