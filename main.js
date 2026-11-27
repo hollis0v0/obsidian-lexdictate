@@ -1012,7 +1012,9 @@ class DictationView extends ItemView {
     }
     const b = makeEl('b', '', this.cursorLine);
     b.textContent = `句段 ${s.index + 1} · `;
-    this.cursorLine.appendChild(document.createTextNode(s.text.slice(0, 120)));
+    // 完整显示光标命中的句段，不再按 120 字符截断
+    this.cursorLine.appendChild(document.createTextNode(s.text));
+    this.cursorLine.setAttribute('title', `句段 ${s.index + 1} 全文：${s.text}`);
   }
 
   updatePlayIcon(playing, text) {

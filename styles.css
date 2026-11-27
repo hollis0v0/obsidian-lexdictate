@@ -341,10 +341,10 @@
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--sd-muted);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  /* 完整显示句段：允许换行，不做行数截断 */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
 }
 
 .sd-view .sd-cursor-line b { color: var(--sd-text); font-weight: 650; }
