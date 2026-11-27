@@ -29,7 +29,7 @@ An Obsidian desktop plugin for sentence-by-sentence dictation practice. Source a
 
 ### 手动安装
 
-从最新 Release 下载 `manifest.json`、`main.js`、`styles.css`，放到：
+从仓库 `main` 分支下载 `manifest.json`、`main.js`、`styles.css`（或 `git clone` 仓库），放到：
 
 ```
 <你的 vault>/.obsidian/plugins/sentence-dictation/
