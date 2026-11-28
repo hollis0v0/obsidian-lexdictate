@@ -1,10 +1,8 @@
-# 句段听写工作台 / Sentence Dictation Workbench
+# LexDictate
 
-Obsidian 桌面插件。逐句播放语音进行听写练习：原文与译文默认模糊，鼠标悬停短暂预览，单击锁定显示；切换句段后自动恢复模糊状态。按笔记记录听写进度，并可从编辑器光标定位当前句段。
+Obsidian 桌面插件，逐句播放语音进行听写练习：原文与译文默认模糊，鼠标悬停短暂预览，单击锁定显示；切换句段后自动恢复模糊状态。按笔记记录听写进度，并可从编辑器光标定位当前句段。
 
-An Obsidian desktop plugin for sentence-by-sentence dictation practice. Source and translation are blurred by default, peeked on hover, and pinned on click. Progress is saved per note, and the current sentence can be located from the editor cursor.
-
----
+插件 ID 为 `lexdictate`。v2.0.0 起由 `sentence-dictation` 更名而来；首次启动会自动迁移旧 ID 的设置、进度、译文缓存和音频缓存。
 
 ## 运行环境（使用前先确认）/ Runtime environment
 
@@ -16,7 +14,7 @@ An Obsidian desktop plugin for sentence-by-sentence dictation practice. Source a
 | 网络 | 能访问 Edge TTS 服务 | 首次播放需联网；合成失败时重试即可，不影响文本显示 |
 | 译文缓存 | vault 内 `.ai-cache/` | 有已批改译文时直接读取，不产生 API 费用 |
 | DeepSeek API Key | **可选** | 仅当某句没有缓存译文时用于补齐；不填也能正常使用其余功能 |
-| 磁盘 | vault 下 `.ai-cache/sentence-dictation/audio/` 可写 | 逐句 MP3 缓存目录，自动创建 |
+| 磁盘 | vault 下 `.ai-cache/lexdictate/audio/` 可写 | 逐句 MP3 缓存目录，自动创建；旧目录音频会自动复制过来 |
 
 **不需要**：不需要 Node.js 运行时、不需要构建步骤、不需要 Zotero 程序（项目路径里的 “Zotero” 只是 vault 名称）、不需要把笔记或音频上传到任何服务器。
 
@@ -31,31 +29,28 @@ python -m edge_tts --list-voices
 python -m edge_tts --voice en-US-AvaNeural --text "Hello." --write-media test.mp3
 ```
 
-最后一条命令生成 `test.mp3` 即表示 TTS 环境可用。然后在插件设置面板的 **TTS 解释器路径** 填入实际可用的解释器：Windows 通常填 `python`，macOS / Linux 通常填 `python3`，也可填绝对路径（例如本机原先的 `C:\...\python.exe`）。
-
----
+最后一条命令生成 `test.mp3` 即表示 TTS 环境可用。然后在插件设置面板的 **TTS 解释器路径** 填入实际可用的解释器：Windows 通常填 `python`，macOS / Linux 通常填 `python3`，也可填绝对路径。
 
 ## 功能 / Features
 
-- **逐句语音**：按句调用本机 `edge-tts` 合成，自动识别 EN/DE/ZH 并选择语音，可调节语速；MP3 缓存在 `.ai-cache/sentence-dictation/audio/`。
+- **逐句语音**：按句调用本机 `edge-tts` 合成，自动识别 EN/DE/ZH 并选择语音，可调节语速；MP3 缓存在 `.ai-cache/lexdictate/audio/`。
 - **双卡显示**：原文与译文分列两张卡片，各自独立控制揭示状态；可开启「双栏同步揭示」。
 - **光标定位**：监听编辑器光标，支持「定位光标所在句段」「光标联动」「朗读选中内容」。
 - **进度记录**：按笔记保存句段索引与文本锚点；重新打开自动回到上次位置。清洗规则升级时自动迁移旧进度。
 - **译文**：优先读取 `.ai-cache` 中已批改的标准译文；缺失时调用 DeepSeek 并缓存。
 - **Markdown 清洗**：链接、图片、嵌入卡片、脚注/引用标号、格式符号等不会混入朗读文本，且保留原文偏移供光标定位。
-
----
+- **品牌化命名**：v2.0.0 起统一为 LexDictate，便于后续扩展系列插件。
 
 ## 安装 / Installation
 
-### BRAT（推荐，适合其他人安装）
+### BRAT（推荐）
 
 1. 在 Obsidian「设置 → 第三方插件」中安装并启用社区插件 **BRAT**。
-2. 打开 BRAT 设置，点击 **Add Plugin**，填入仓库地址：`hollis0v0/sentence-dictation`。
-3. 在插件列表启用 **Sentence Dictation Workbench**。
+2. 打开 BRAT 设置，点击 **Add Plugin**，填入仓库地址：`hollis0v0/lexdictate`。
+3. 在插件列表启用 **LexDictate**。
 4. 完全重启 Obsidian（或按提示 Reload），再按 `Ctrl+Shift+D` 打开侧栏。
 
-BRAT 直接从仓库 `main` 分支读取根目录的 `manifest.json`、`main.js`、`styles.css`，因此无需等待 Release 附件或社区审核。本插件**目前尚未提交社区插件目录**，其他用户请通过 BRAT 或手动方式安装。
+BRAT 直接从仓库 `main` 分支读取根目录的 `manifest.json`、`main.js`、`styles.css`。旧仓库 `hollis0v0/sentence-dictation` 已重命名为本仓库，GitHub 会重定向；已通过旧地址安装的 BRAT 用户建议改用新地址。
 
 ### 手动安装
 
@@ -63,17 +58,15 @@ BRAT 直接从仓库 `main` 分支读取根目录的 `manifest.json`、`main.js`
 
 | 系统 | 插件目录 |
 |---|---|
-| Windows | `%APPDATA%\obsidian\<vault名>\.obsidian\plugins\sentence-dictation\` |
-| macOS | `~/Library/Application Support/obsidian/<vault名>/.obsidian/plugins/sentence-dictation/` |
-| Linux | `~/.config/obsidian/<vault名>/.obsidian/plugins/sentence-dictation/` |
+| Windows | `%APPDATA%\obsidian\<vault名>\.obsidian\plugins\lexdictate\` |
+| macOS | `~/Library/Application Support/obsidian/<vault名>/.obsidian/plugins/lexdictate/` |
+| Linux | `~/.config/obsidian/<vault名>/.obsidian/plugins/lexdictate/` |
 
 重启 Obsidian，在「设置 → 第三方插件」中启用；点击左侧功能区耳机图标或按 `Ctrl+Shift+D` 打开右侧栏。
 
-### 从源码安装
+### 从旧版升级
 
-仓库无需构建：把根目录三个文件复制到上述插件目录即可。历史版本快照在 `history/v1`–`history/v4`，Git 标签为 `v1.0.0`–`v1.4.0`。
-
----
+v1.x 使用 ID `sentence-dictation`，v2.0.0 使用 `lexdictate`。首次以新 ID 启动时会自动把旧插件目录 `data.json` 中的设置、进度和译文缓存迁移过来，并把旧音频缓存复制到新目录。迁移后可在设置面板中禁用或删除旧插件；**请勿在迁移前删除旧插件目录**。
 
 ## 使用 / Usage
 
@@ -95,8 +88,6 @@ BRAT 直接从仓库 `main` 分支读取根目录的 `manifest.json`、`main.js`
 
 **译文来源**：优先匹配 `.ai-cache` 中已批改的标准译文；没有缓存且配置了 DeepSeek API Key 时才联网补齐并缓存，不会重复付费。设置面板的「从现有脚本读取」按钮可直接复用本机 `Translation_Exercise_Generator.core.js` 中的 Key。
 
----
-
 ## 设置 / Settings
 
 | 设置项 | 用途 |
@@ -110,8 +101,6 @@ BRAT 直接从仓库 `main` 分支读取根目录的 `manifest.json`、`main.js`
 | 最小句段长度 | 过滤标题、署名、图注等短行 |
 | DeepSeek API 密钥 | 可选，仅用于补齐缺失译文 |
 
----
-
 ## 开发与发布环境（维护者）/ Development & release
 
 - **开发**：插件是原生 CommonJS JavaScript，无构建步骤。改动后用 Node.js 做语法检查：
@@ -119,32 +108,16 @@ BRAT 直接从仓库 `main` 分支读取根目录的 `manifest.json`、`main.js`
   node --check main.js
   ```
   功能验证建议用真实 Markdown 笔记跑分句与光标偏移测试，不要只测样例字符串。
-- **版本回溯**：`history/v1`–`history/v4` 为各轮快照，`v1.0.0`–`v1.4.0` 为 Git 标签；发布版与本机安装版唯一差异是 `pythonPath` 默认值改为跨平台命令。
-- **发布资产**：Release 页的 `manifest.json` / `main.js` / `styles.css` 由维护者在能访问 `uploads.github.com` 的网络环境上传；若用 git，命令为：
-  ```bash
-  git tag v1.4.0
-  git push origin main --tags
-  ```
-  然后在该 Release 页面手动附加三个文件。BRAT 不依赖这些附件。
-- **社区插件目录：暂缓提交**。上游 `obsidianmd/obsidian-releases` 当前关闭了 Pull Request（页面提示 “An owner of this repository has disabled the ability to open pull requests.”，API 相应返回 404 / GraphQL 返回 `FORBIDDEN`），且插件本身的名称与功能仍在调整，因此不急于申请收录。此前准备的分支 `hollis0v0/obsidian-releases:add-sentence-dictation` 已保留，待名称定稿、上游恢复 PR 后，再基于最新代码重新提交。
-
-### 提交社区目录前的检查清单 / Before submitting
-
-1. **先确定显示名**：`manifest.json` 的 `name` 可随时改，改后发一个新版本即可；但 `id`（当前为 `sentence-dictation`）一旦有人安装就不宜再改，它决定插件目录名与设置数据路径，改动会导致旧进度和配置失联。
-2. 检查 `manifest.json` 的 `author`、`description` 是否适合公开发布（当前 `author` 为占位值）。
-3. 完成功能打磨后生成新版本标签与 Release 附件，并确认 `versions.json` 已登记该版本。
-4. 确认上游仓库的 Pull Request 已重新开放；若开放，在已登录 GitHub 的浏览器中打开对比页，基于**最新分支**提交：
-   ```
-   https://github.com/obsidianmd/obsidian-releases/compare/master...hollis0v0:obsidian-releases:add-sentence-dictation
-   ```
-5. 提交后由 Obsidian 团队人工审核，通常需数周；期间 BRAT 安装不受影响。
-
----
+- **版本回溯**：`history/v1`–`history/v5` 为各轮快照，Git 标签为 `v1.0.0`–`v2.0.0`；每轮迭代使用独立目录，不覆写上一轮源码。
+- **发布资产**：Release 页的 `manifest.json` / `main.js` / `styles.css` 由维护者在能访问 `uploads.github.com` 的网络环境上传；BRAT 不依赖这些附件。
+- **社区插件目录：暂缓提交**。当前插件内容仍可能调整，因此不急于申请收录；此前上游 `obsidianmd/obsidian-releases` 曾关闭 PR，后续需确认其恢复后再提交。分支与清单条目将在定稿后基于最新代码重新准备。
+- **提交前检查清单**：显示名与 ID 已定稿（当前 ID 为 `lexdictate`）；`author` / `description` 适合公开；新版本标签与 Release 附件齐备；确认上游 PR 已恢复。
 
 ## 版本历史 / Version history
 
 | 版本 | 变更 |
 |---|---|
+| 2.0.0 | 品牌化更名为 LexDictate；ID 改为 `lexdictate`；仓库重命名；自动迁移旧版设置/进度/音频缓存 |
 | 1.4.0 | 发布适配：Python 解释器默认改为跨平台命令；整理仓库结构与文档 |
 | 1.3.0 | 修复链接解析起始偏移，系统清洗脚注/引用标号/格式符；新增进度迁移 |
 | 1.2.0 | 光标定位区完整显示句段，取消 120 字符与两行截断 |

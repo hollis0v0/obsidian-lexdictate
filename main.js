@@ -10,7 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 
-const VIEW_TYPE = 'sentence-dictation-view';
+const VIEW_TYPE = 'lexdictate-view';
 
 const DEFAULT_SETTINGS = {
   enabled: false,
@@ -29,7 +29,7 @@ const DEFAULT_SETTINGS = {
   apiUrl: 'https://api.deepseek.com/chat/completions',
   model: 'deepseek-chat',
   translateTimeoutMs: 25000,
-  cacheDir: '.ai-cache/sentence-dictation',
+  cacheDir: '.ai-cache/lexdictate',
 };
 
 /* ------------------------------------------------------------------ */
@@ -548,7 +548,7 @@ function langLabel(text) {
 /* 主插件                                                              */
 /* ------------------------------------------------------------------ */
 
-class SentenceDictationPlugin extends Plugin {
+class LexDictatePlugin extends Plugin {
   async onload() {
     await this.loadDataAll();
 
@@ -568,31 +568,31 @@ class SentenceDictationPlugin extends Plugin {
     this.audioJobs = new Map();
     this.transJobs = new Set();
 
-    this.ribbonIcon = this.addRibbonIcon('headphones', '句段听写工作台：显示 / 隐藏侧栏', () => {
+    this.ribbonIcon = this.addRibbonIcon('headphones', 'LexDictate：显示 / 隐藏侧栏', () => {
       this.toggle();
     });
     this.ribbonIcon.toggleClass('sd-ribbon-active', this.settings.enabled);
 
     this.addCommand({
       id: 'toggle',
-      name: '听写工作台：显示 / 隐藏侧栏',
+      name: 'LexDictate：显示 / 隐藏侧栏',
       hotkeys: [{ modifiers: ['Mod', 'Shift'], key: 'D' }],
       callback: () => this.toggle(),
     });
     this.addCommand({
-      id: 'next', name: '听写工作台：跳至下一句段',
+      id: 'next', name: 'LexDictate：跳至下一句段',
       callback: () => { if (this.settings.enabled) this.setCurrent(this.currentIndex + 1); },
     });
     this.addCommand({
-      id: 'prev', name: '听写工作台：跳至上一句段',
+      id: 'prev', name: 'LexDictate：跳至上一句段',
       callback: () => { if (this.settings.enabled) this.setCurrent(this.currentIndex - 1); },
     });
     this.addCommand({
-      id: 'play', name: '听写工作台：播放 / 停止当前句段',
+      id: 'play', name: 'LexDictate：播放 / 停止当前句段',
       callback: () => { if (this.settings.enabled) this.audio ? this.stopAudio() : this.playCurrent(); },
     });
     this.addCommand({
-      id: 'reveal', name: '听写工作台：锁定 / 恢复文本遮罩',
+      id: 'reveal', name: 'LexDictate：锁定 / 恢复文本遮罩',
       callback: () => {
         if (!this.settings.enabled) return;
         const anyPinned = Object.values(this.reveal).some((st) => st.pinned);
@@ -606,12 +606,12 @@ class SentenceDictationPlugin extends Plugin {
       },
     });
     this.addCommand({
-      id: 'goto-cursor', name: '听写工作台：定位光标所在句段',
+      id: 'goto-cursor', name: 'LexDictate：定位光标所在句段',
       callback: () => { if (this.settings.enabled) this.goToCursor(); },
     });
 
-    this.registerView(VIEW_TYPE, (leaf) => new DictationView(leaf, this));
-    this.addSettingTab(new DictationSettingTab(this.app, this));
+    this.registerView(VIEW_TYPE, (leaf) => new LexDictateView(leaf, this));
+    this.addSettingTab(new LexDictateSettingTab(this.app, this));
 
     this.registerEvent(this.app.workspace.on('file-open', (file) => {
       if (this.settings.enabled) this.refreshActiveFile(file);
@@ -638,7 +638,17 @@ class SentenceDictationPlugin extends Plugin {
   }
 
   async loadDataAll() {
-    const stored = (await this.loadData()) || {};
+    let stored = (await this.loadData()) || {};
+    // v2.0.0 插件 ID 变更：首次启动时从旧 ID 目录迁移设置与进度。
+    if (!stored.settings && !stored.progress && !stored.translations) {
+      try {
+        const legacy = `${this.app.vault.configDir}/plugins/sentence-dictation/data.json`;
+        if (await this.app.vault.adapter.exists(legacy)) {
+          stored = JSON.parse(await this.app.vault.adapter.read(legacy));
+          await this.saveData(stored);
+        }
+      } catch (e) { /* 迁移失败时保持空数据继续启动 */ }
+    }
     this.settings = Object.assign({}, DEFAULT_SETTINGS, stored.settings || {});
     this.data = {
       settings: this.settings,
@@ -659,12 +669,12 @@ class SentenceDictationPlugin extends Plugin {
     if (this.settings.enabled) {
       await this.openPanel();
       await this.refreshActiveFile(null, true);
-      new Notice('听写工作台已启用 · Ctrl+Shift+D 可关闭');
+      new Notice('LexDictate 已启用 · Ctrl+Shift+D 可关闭');
     } else {
       this.stopAudio();
       this.resetReveal();
       for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) leaf.detach();
-      new Notice('听写工作台已关闭');
+      new Notice('LexDictate 已关闭');
     }
   }
 
@@ -873,6 +883,16 @@ class SentenceDictationPlugin extends Plugin {
     const audioDir = path.join(dir, 'audio');
     const file = path.join(audioDir, `${key}.mp3`);
     if (fs.existsSync(file) && fs.statSync(file).size > 1024) return file;
+    // 兼容 v1.x 的音频缓存目录，避免改名后重新合成全部句子。
+    try {
+      const legacyFile = path.join(this.app.vault.adapter.basePath || '', '.ai-cache',
+        'sentence-dictation', 'audio', `${key}.mp3`);
+      if (fs.existsSync(legacyFile) && fs.statSync(legacyFile).size > 1024) {
+        fs.mkdirSync(audioDir, { recursive: true });
+        fs.copyFileSync(legacyFile, file);
+        return file;
+      }
+    } catch (e) { /* 忽略旧缓存不可用 */ }
     if (this.audioJobs.has(key)) return this.audioJobs.get(key);
 
     const job = new Promise((resolve, reject) => {
@@ -1031,7 +1051,7 @@ function makeEl(tag, cls, parent) {
   return el;
 }
 
-class DictationView extends ItemView {
+class LexDictateView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -1041,7 +1061,7 @@ class DictationView extends ItemView {
   }
 
   getViewType() { return VIEW_TYPE; }
-  getDisplayText() { return '句段听写工作台'; }
+  getDisplayText() { return 'LexDictate'; }
   getIcon() { return 'headphones'; }
 
   async onOpen() {
@@ -1347,7 +1367,7 @@ class DictationView extends ItemView {
 /* 设置面板                                                            */
 /* ------------------------------------------------------------------ */
 
-class DictationSettingTab extends PluginSettingTab {
+class LexDictateSettingTab extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -1359,7 +1379,7 @@ class DictationSettingTab extends PluginSettingTab {
     const s = p.settings;
     containerEl.empty();
 
-    new Setting(containerEl).setName('启用状态').setDesc('启用后在右侧栏显示听写工作台；关闭后界面完全隐藏。快捷键 Ctrl+Shift+D。')
+    new Setting(containerEl).setName('启用状态').setDesc('启用后在右侧栏显示 LexDictate 工作台；关闭后界面完全隐藏。快捷键 Ctrl+Shift+D。')
       .addToggle(t => t.setValue(s.enabled).onChange(async v => { s.enabled = v; await p.saveDataAll(); }));
 
     new Setting(containerEl).setName('TTS 解释器路径').setDesc('已安装 edge-tts 的 Python 解释器（命令或绝对路径）。Windows 常用 python，macOS / Linux 常用 python3。')
@@ -1435,4 +1455,4 @@ class DictationSettingTab extends PluginSettingTab {
   }
 }
 
-module.exports = SentenceDictationPlugin;
+module.exports = LexDictatePlugin;
