@@ -1,9 +1,0 @@
-{
-  "id": "sentence-dictation",
-  "name": "句子听写 Sentence Dictation",
-  "version": "1.0.0",
-  "minAppVersion": "1.5.0",
-  "description": "逐句听写：原文与译文默认模糊，悬停短暂显示、点击固定显示；记录每篇笔记的进度，支持按编辑器光标定位句子。",
-  "author": "本地定制",
-  "isDesktopOnly": true
-}

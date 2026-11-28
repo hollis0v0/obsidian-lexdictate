@@ -1,4 +1,4 @@
-/* Sentence Dictation — 句段听写工作台 · 右侧栏样式 */
+/* LexDictate - sidebar styles */
 
 .sd-view {
   --sd-bg: var(--background-primary, #ffffff);
@@ -15,7 +15,7 @@
   font-family: var(--font-interface);
 }
 
-/* ---------- 顶部信息区 ---------- */
+/* ---------- Header ---------- */
 
 .sd-view .sd-header {
   position: sticky;
@@ -99,7 +99,7 @@
   color: var(--sd-muted);
 }
 
-/* ---------- 播放控制 ---------- */
+/* ---------- Playback controls ---------- */
 
 .sd-view .sd-transport {
   display: flex;
@@ -147,7 +147,7 @@
 
 .sd-view button.sd-icon-btn.sd-btn-primary:hover { filter: brightness(1.08); }
 
-/* ---------- 语音选项 ---------- */
+/* ---------- Voice options ---------- */
 
 .sd-view .sd-options {
   display: flex;
@@ -194,7 +194,7 @@
   accent-color: var(--sd-accent);
 }
 
-/* ---------- 双栏文本卡片 ---------- */
+/* ---------- Dual text cards ---------- */
 
 .sd-view .sd-card {
   position: relative;
@@ -319,7 +319,7 @@
   word-break: break-all;
 }
 
-/* ---------- 光标定位 / 句段索引 ---------- */
+/* ---------- Cursor navigation / segment index ---------- */
 
 .sd-view .sd-section {
   padding: 11px 12px;
@@ -341,7 +341,7 @@
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--sd-muted);
-  /* 完整显示句段：允许换行，不做行数截断 */
+  /* Show the full segment: wrap text, no line clamp */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   cursor: text;
@@ -423,11 +423,11 @@
 .sd-view .sd-index-num { flex: 0 0 22px; color: var(--sd-accent); font-variant-numeric: tabular-nums; }
 .sd-view .sd-index-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---------- 功能区图标激活态 ---------- */
+/* ---------- Active ribbon icon ---------- */
 
 .sd-ribbon-active svg { color: var(--interactive-accent); }
 
-/* ---------- 设置页脚注 ---------- */
+/* ---------- Settings footer ---------- */
 
 .sd-settings-stats {
   margin-top: 18px;

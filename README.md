@@ -1,26 +1,26 @@
 # LexDictate
 
-Obsidian 桌面插件，逐句播放语音进行听写练习：原文与译文默认模糊，鼠标悬停短暂预览，单击锁定显示；切换句段后自动恢复模糊状态。按笔记记录听写进度，并可从编辑器光标定位当前句段。
+LexDictate is an Obsidian desktop plugin for sentence-by-sentence dictation practice. Source text and translation are blurred by default, peeked on hover, and pinned on click. Switching segments clears the reveal state. Progress is saved per note, and the current segment can be located from the editor cursor.
 
-插件 ID 为 `lexdictate`。v2.0.0 起由 `sentence-dictation` 更名而来；首次启动会自动迁移旧 ID 的设置、进度、译文缓存和音频缓存。
+Plugin ID: `lexdictate`.
 
-## 运行环境（使用前先确认）/ Runtime environment
+## Requirements
 
-| 项目 | 要求 | 说明 |
+| Item | Requirement | Notes |
 |---|---|---|
-| Obsidian | 1.5.0 及以上，**仅桌面端**（Windows / macOS / Linux） | 移动端和 Publish 不支持插件；vault 必须在本机可写 |
-| Python | 3.9+，命令行可执行 `python` 或 `python3` | 只用于逐句语音合成，不参与 Obsidian 本身运行 |
-| edge-tts | 已安装：`python -m pip install edge-tts` | 播放时联网合成 MP3，无需额外付费 API |
-| 网络 | 能访问 Edge TTS 服务 | 首次播放需联网；合成失败时重试即可，不影响文本显示 |
-| 译文缓存 | vault 内 `.ai-cache/` | 有已批改译文时直接读取，不产生 API 费用 |
-| DeepSeek API Key | **可选** | 仅当某句没有缓存译文时用于补齐；不填也能正常使用其余功能 |
-| 磁盘 | vault 下 `.ai-cache/lexdictate/audio/` 可写 | 逐句 MP3 缓存目录，自动创建；旧目录音频会自动复制过来 |
+| Obsidian | 1.5.0 or later, **desktop only** (Windows / macOS / Linux) | Mobile and Publish are not supported; the vault must be writable |
+| Python | 3.9+ with `python` or `python3` on PATH | Used only for speech synthesis |
+| edge-tts | `python -m pip install edge-tts` | Synthesizes MP3 on demand; no paid API required |
+| Network | Access to the Edge TTS service | Needed on first playback; failures do not affect text display |
+| Translation cache | `.ai-cache/` inside the vault | Existing reviewed translations are read directly at no API cost |
+| DeepSeek API key | **Optional** | Only used when a sentence has no cached translation |
+| Disk | `.ai-cache/lexdictate/audio/` inside the vault must be writable | MP3 cache directory, created automatically |
 
-**不需要**：不需要 Node.js 运行时、不需要构建步骤、不需要 Zotero 程序（项目路径里的 “Zotero” 只是 vault 名称）、不需要把笔记或音频上传到任何服务器。
+No Node.js runtime, build step, Zotero installation, or upload to any external server is required.
 
-### 验证运行环境 / Verify the environment
+### Verify the environment
 
-在终端执行（macOS / Linux 把 `python` 换成 `python3`）：
+On macOS/Linux, replace `python` with `python3`:
 
 ```bash
 python --version
@@ -29,101 +29,87 @@ python -m edge_tts --list-voices
 python -m edge_tts --voice en-US-AvaNeural --text "Hello." --write-media test.mp3
 ```
 
-最后一条命令生成 `test.mp3` 即表示 TTS 环境可用。然后在插件设置面板的 **TTS 解释器路径** 填入实际可用的解释器：Windows 通常填 `python`，macOS / Linux 通常填 `python3`，也可填绝对路径。
+A generated `test.mp3` confirms TTS is working. Then set **TTS interpreter path** in the plugin settings to `python`, `python3`, or an absolute path.
 
-## 功能 / Features
+## Features
 
-- **逐句语音**：按句调用本机 `edge-tts` 合成，自动识别 EN/DE/ZH 并选择语音，可调节语速；MP3 缓存在 `.ai-cache/lexdictate/audio/`。
-- **双卡显示**：原文与译文分列两张卡片，各自独立控制揭示状态；可开启「双栏同步揭示」。
-- **光标定位**：监听编辑器光标，支持「定位光标所在句段」「光标联动」「朗读选中内容」。
-- **进度记录**：按笔记保存句段索引与文本锚点；重新打开自动回到上次位置。清洗规则升级时自动迁移旧进度。
-- **译文**：优先读取 `.ai-cache` 中已批改的标准译文；缺失时调用 DeepSeek 并缓存。
-- **Markdown 清洗**：链接、图片、嵌入卡片、脚注/引用标号、格式符号等不会混入朗读文本，且保留原文偏移供光标定位。
-- **品牌化命名**：v2.0.0 起统一为 LexDictate，便于后续扩展系列插件。
+- **Per-sentence audio**: calls local `edge-tts`, detects EN/DE/ZH automatically, adjustable rate; MP3 files are cached in `.ai-cache/lexdictate/audio/`.
+- **Dual cards**: source and translation are separate cards with independent reveal states; optional linked reveal.
+- **Cursor navigation**: locate a segment from the editor cursor, follow the cursor, or read the current selection aloud.
+- **Saved progress**: stores segment index and text anchor per note; resumes automatically on reopen.
+- **Translation**: reads reviewed translations from `.ai-cache/` first; calls DeepSeek only when a translation is missing, then caches the result.
+- **Markdown cleaning**: links, images, embeds, footnotes, citations and formatting marks are excluded from speech, with source offsets preserved for cursor mapping.
 
-## 安装 / Installation
+## Installation
 
-### BRAT（推荐）
+### BRAT (recommended)
 
-1. 在 Obsidian「设置 → 第三方插件」中安装并启用社区插件 **BRAT**。
-2. 打开 BRAT 设置，点击 **Add Plugin**，填入仓库地址：`hollis0v0/lexdictate`。
-3. 在插件列表启用 **LexDictate**。
-4. 完全重启 Obsidian（或按提示 Reload），再按 `Ctrl+Shift+D` 打开侧栏。
+1. Install and enable the community plugin **BRAT**.
+2. In BRAT settings, choose **Add Plugin** and enter: `hollis0v0/obsidian-lexdictate`.
+3. Enable **LexDictate** in the plugin list.
+4. Restart Obsidian, then press `Ctrl+Shift+D` to open the sidebar.
 
-BRAT 直接从仓库 `main` 分支读取根目录的 `manifest.json`、`main.js`、`styles.css`。旧仓库 `hollis0v0/sentence-dictation` 已重命名为本仓库，GitHub 会重定向；已通过旧地址安装的 BRAT 用户建议改用新地址。
+BRAT reads `manifest.json`, `main.js` and `styles.css` directly from the `main` branch of this repository, so no Release download is needed.
 
-### 手动安装
+### Manual installation
 
-从仓库 `main` 分支下载 `manifest.json`、`main.js`、`styles.css`，放到对应目录：
+Download `manifest.json`, `main.js` and `styles.css` from the `main` branch and place them in:
 
-| 系统 | 插件目录 |
+| OS | Plugin folder |
 |---|---|
-| Windows | `%APPDATA%\obsidian\<vault名>\.obsidian\plugins\lexdictate\` |
-| macOS | `~/Library/Application Support/obsidian/<vault名>/.obsidian/plugins/lexdictate/` |
-| Linux | `~/.config/obsidian/<vault名>/.obsidian/plugins/lexdictate/` |
+| Windows | `%APPDATA%\obsidian\<vault>\.obsidian\plugins\lexdictate\` |
+| macOS | `~/Library/Application Support/obsidian/<vault>/.obsidian/plugins/lexdictate/` |
+| Linux | `~/.config/obsidian/<vault>/.obsidian/plugins/lexdictate/` |
 
-重启 Obsidian，在「设置 → 第三方插件」中启用；点击左侧功能区耳机图标或按 `Ctrl+Shift+D` 打开右侧栏。
+Restart Obsidian, enable the plugin under Settings → Community plugins, then click the headphones ribbon icon or press `Ctrl+Shift+D`.
 
-### 从旧版升级
+A source archive is attached to the `v1.0.0` Release for reference and local builds.
 
-v1.x 使用 ID `sentence-dictation`，v2.0.0 使用 `lexdictate`。首次以新 ID 启动时会自动把旧插件目录 `data.json` 中的设置、进度和译文缓存迁移过来，并把旧音频缓存复制到新目录。迁移后可在设置面板中禁用或删除旧插件；**请勿在迁移前删除旧插件目录**。
+## Usage
 
-## 使用 / Usage
+**Quick start**: open a Markdown note → press `Ctrl+Shift+D` → play the current segment → move to the next one → hover or click a card to check the text.
 
-**最短流程**：打开一篇 Markdown 笔记 → `Ctrl+Shift+D` 打开侧栏 → 点击播放按钮 → 听完后点下一句 → 想核对时用鼠标悬停或单击卡片。
-
-| 操作 | 效果 |
+| Action | Effect |
 |---|---|
-| `Ctrl+Shift+D` | 显示 / 隐藏侧栏（关闭时视图被移除，不留可见元素） |
-| 播放按钮 | 播放 / 停止当前句段；连续播放开关在语音区 |
-| 悬停卡片 | 短暂预览该栏文本，默认 2500 ms，超时后恢复模糊 |
-| 单击卡片 | 锁定显示；再次单击恢复模糊 |
-| `⇄` | 双栏同步揭示开关：开启后任一栏的操作同时作用于原文与译文 |
-| 上一句 / 下一句 | 切换句段；**两栏的锁定/预览状态同时清零**，切回时仍是模糊状态 |
-| 光标定位区 | 把编辑光标放在正文句段上，点「定位光标所在句段」或「朗读选中内容」 |
-| 句段索引 | 展开后跳转到任意句段 |
-| 进度 | 自动按笔记保存；设置面板可重置当前文献进度或全部进度 |
+| `Ctrl+Shift+D` | Show / hide the sidebar |
+| Play button | Play / stop the current segment |
+| Hover a card | Temporarily reveal that card (default 2500 ms) |
+| Click a card | Pin the reveal; click again to restore the mask |
+| `⇄` | Linked reveal: apply hover/pin to both cards |
+| Previous / Next | Move between segments; **all reveal states are cleared on switch** |
+| Cursor navigation | Locate or read the segment under the editor cursor |
+| Segment index | Jump to any segment |
+| Progress | Saved per note; resettable in settings |
 
-**揭示规则**：原文与译文默认 `blur(6px)`；悬停只临时显示对应栏；单击才固定显示；切换句段一定会重置，重新切回不会保留上一次的显示状态。
+The source and translation cards use `blur(6px)` by default. Hovering previews only the hovered card; clicking pins it. Switching segments always resets both cards, and returning to a segment restores the default mask.
 
-**译文来源**：优先匹配 `.ai-cache` 中已批改的标准译文；没有缓存且配置了 DeepSeek API Key 时才联网补齐并缓存，不会重复付费。设置面板的「从现有脚本读取」按钮可直接复用本机 `Translation_Exercise_Generator.core.js` 中的 Key。
+Reviewed translations in `.ai-cache/` take priority. DeepSeek is called only for missing translations when an API key is configured. The **Read from existing script** button imports a key from a local `Translation_Exercise_Generator.core.js` file.
 
-## 设置 / Settings
+## Settings
 
-| 设置项 | 用途 |
+| Setting | Purpose |
 |---|---|
-| TTS 解释器路径 | 含 `edge-tts` 的 Python 解释器，`python` / `python3` 或绝对路径 |
-| 语音 | EN / DE / ZH 三语对应音色，留空则自动识别语言 |
-| 指定语音 | 强制所有句段使用同一音色 |
-| 语速 | 百分比偏移，负数更慢，适合听写 |
-| 悬停预览时长 | 鼠标移开后文本保持可见的毫秒数 |
-| 光标联动 | 编辑器光标移动时自动定位到对应句段（不改写已保存进度） |
-| 最小句段长度 | 过滤标题、署名、图注等短行 |
-| DeepSeek API 密钥 | 可选，仅用于补齐缺失译文 |
+| TTS interpreter path | Python interpreter with `edge-tts` (`python`, `python3`, or absolute path) |
+| English / German / Chinese voice | Voice IDs per language; blank means auto-detect |
+| Force voice | Override all segments with a single voice ID |
+| Speech rate | Percentage offset; negative values slow speech down |
+| Hover preview duration | Milliseconds the text stays visible after hover |
+| Continuous playback | Automatically advance after playback |
+| Follow editor cursor | Switch segments with the cursor without changing saved progress |
+| Linked reveal | Hover or pin one card to affect both |
+| Minimum segment length | Ignore fragments shorter than this threshold |
+| DeepSeek API key | Optional; only for missing translations |
 
-## 开发与发布环境（维护者）/ Development & release
+## Development
 
-- **开发**：插件是原生 CommonJS JavaScript，无构建步骤。改动后用 Node.js 做语法检查：
-  ```bash
-  node --check main.js
-  ```
-  功能验证建议用真实 Markdown 笔记跑分句与光标偏移测试，不要只测样例字符串。
-- **版本回溯**：`history/v1`–`history/v5` 为各轮快照，Git 标签为 `v1.0.0`–`v2.0.0`；每轮迭代使用独立目录，不覆写上一轮源码。
-- **发布资产**：Release 页的 `manifest.json` / `main.js` / `styles.css` 由维护者在能访问 `uploads.github.com` 的网络环境上传；BRAT 不依赖这些附件。
-- **社区插件目录：暂缓提交**。当前插件内容仍可能调整，因此不急于申请收录；此前上游 `obsidianmd/obsidian-releases` 曾关闭 PR，后续需确认其恢复后再提交。分支与清单条目将在定稿后基于最新代码重新准备。
-- **提交前检查清单**：显示名与 ID 已定稿（当前 ID 为 `lexdictate`）；`author` / `description` 适合公开；新版本标签与 Release 附件齐备；确认上游 PR 已恢复。
+The plugin is plain CommonJS JavaScript with no build step. After making changes, run:
 
-## 版本历史 / Version history
+```bash
+node --check main.js
+```
 
-| 版本 | 变更 |
-|---|---|
-| 2.0.0 | 品牌化更名为 LexDictate；ID 改为 `lexdictate`；仓库重命名；自动迁移旧版设置/进度/音频缓存 |
-| 1.4.0 | 发布适配：Python 解释器默认改为跨平台命令；整理仓库结构与文档 |
-| 1.3.0 | 修复链接解析起始偏移，系统清洗脚注/引用标号/格式符；新增进度迁移 |
-| 1.2.0 | 光标定位区完整显示句段，取消 120 字符与两行截断 |
-| 1.1.0 | 原文/译文双卡独立显示，侧栏视觉重做，术语统一 |
-| 1.0.0 | 初版：逐句音频、模糊/悬停/点击、进度记录、光标定位 |
+Validate changes against real Markdown notes, especially sentence splitting and cursor offsets. The Release page contains the source archive for the current version.
 
-## 许可证 / License
+## License
 
-MIT — 见 [LICENSE](LICENSE)。
+MIT — see [LICENSE](LICENSE).
